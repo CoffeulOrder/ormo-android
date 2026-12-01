@@ -125,11 +125,17 @@ class OrderDetailViewModel(
 
     fun retry() { _ui.update { it.copy(failed = false) }; startPolling() }
 
-    fun askCancel() { _ui.update { it.copy(confirmCancel = true) } }
+    fun askCancel() { _ui.update { if (it.order?.canCancel == true && !it.cancelling) it.copy(confirmCancel = true) else it } }
     fun dismissCancel() { _ui.update { it.copy(confirmCancel = false) } }
 
-    /** 4.4: [취소하기]. 그 사이 매장이 받았으면(409) 최신 상태로 바꾸고 '주문이 접수되어 취소할 수 없어요' */
+    /** 취소 중에는 폴링을 멈춰 취소 결과보다 늦게 도착한 이전 상태가 화면을 덮지 않게 한다. */
     fun confirmCancel() {
+        val current = _ui.value
+        if (current.cancelling || current.order?.canCancel != true) {
+            dismissCancel()
+            return
+        }
+        polling?.cancel()
         _ui.update { it.copy(confirmCancel = false, cancelling = true) }
         viewModelScope.launch {
             when (val r = repo.cancel(orderId)) {
@@ -139,11 +145,17 @@ class OrderDetailViewModel(
                 }
                 is Outcome.Fail -> {
                     val f = r.failure
-                    _ui.update { it.copy(order = (f as? CancelFailure.NotCancelable)?.latest ?: it.order, cancelling = false) }
+                    _ui.update {
+                        val latest = if (f is CancelFailure.NotCancelable) f.latest ?: it.order?.copy(cancelable = false) else it.order
+                        it.copy(order = latest, cancelling = false)
+                    }
+                    if (_ui.value.order?.status?.isActive == true) startPolling()
                     _events.send(
                         DetailEvent.Toast(
                             when (f) {
-                                is CancelFailure.NotCancelable -> OrderDetailRules.NOT_CANCELABLE_TOAST
+                                is CancelFailure.NotCancelable -> OrderDetailRules.cancelConflictToast(
+                                    f.latest?.status ?: f.reportedStatus, f.latest?.canceledBy,
+                                )
                                 CancelFailure.Network -> "인터넷 연결을 확인해주세요"
                                 CancelFailure.Other -> "잠시 후 다시 시도해주세요"
                             },

@@ -73,7 +73,7 @@ class RemoteAuthApiTest {
     @Test fun `가입 - 이메일은 보내지 않고 약관 둘을 목록으로 보낸다, 응답으로 바로 로그인 세션`() = blocking {
         server.enqueue(
             json(
-                """{"status":201,"code":"SUCCESS","message":"가입을 환영해요.","data":{"memberId":7,"name":"가을","email":"kim@g.eulji.ac.kr",
+                """{"status":201,"code":"SUCCESS","message":"가입을 환영해요.","data":{"memberId":7,"nickname":"가을","name":"구별칭","email":"kim@g.eulji.ac.kr",
                 "school":{"schoolId":1,"name":"을지대학교","campus":"성남캠퍼스"},"accessToken":"a","refreshToken":"r","expiresIn":3600}}""",
                 201,
             ),
@@ -86,7 +86,8 @@ class RemoteAuthApiTest {
         val b = bodyOf(req)
         assertEquals("tok", b["verificationToken"].toString().trim('"'))
         assertNull(b["email"]) // 이메일은 토큰에 묶여 있다
-        assertNull(b["nickname"]) // 닉네임 없음
+        assertEquals("가을", b["nickname"].toString().trim('"'))
+        assertNull(b["name"])
         assertEquals(
             """[{"type":"SERVICE","version":"1.0","agreed":true},{"type":"PRIVACY","version":"1.0","agreed":true}]""",
             b["agreements"].toString(),
@@ -107,6 +108,43 @@ class RemoteAuthApiTest {
         val req = server.takeRequest()
         assertEquals("/api/v1/auth/login", req.path)
         assertEquals(setOf("email", "password"), bodyOf(req).keys)
+    }
+
+    @Test fun `학교 재인증 발송과 확인은 전용 목적을 쓰고 로그인에 발급 증표를 보낸다`() = blocking {
+        server.enqueue(json("""{"code":"AUTH_006","status":403}""", 403))
+        assertEquals(
+            com.ormo.domain.auth.LoginFailure.ReverificationRequired,
+            AuthErrors.login(assertFailsWith<AppError.Api> { api.login("kim@g.eulji.ac.kr", "pw", null, true) }),
+        )
+        server.takeRequest()
+
+        server.enqueue(json("{}"))
+        api.sendEmailCode("kim@g.eulji.ac.kr", VerifyPurpose.STUDENT_REVERIFY)
+        assertEquals("STUDENT_REVERIFY", bodyOf(server.takeRequest())["purpose"].toString().trim('"'))
+
+        server.enqueue(json("""{"verificationToken":"proof"}"""))
+        val proof = api.verifyEmailCode("kim@g.eulji.ac.kr", VerifyPurpose.STUDENT_REVERIFY, "123456")
+        assertEquals("STUDENT_REVERIFY", bodyOf(server.takeRequest())["purpose"].toString().trim('"'))
+
+        server.enqueue(json("""{"accessToken":"a","refreshToken":"r","member":{"nickname":"닉1","name":"구별칭"}}"""))
+        assertEquals("닉1", api.login("kim@g.eulji.ac.kr", "pw", null, true, verificationToken = proof).name)
+        assertEquals("proof", bodyOf(server.takeRequest())["verificationToken"].toString().trim('"'))
+    }
+
+    @Test fun `닉네임 검증은 가입 전에 별도의 API로 요청한다`() = blocking {
+        server.enqueue(json("""{"status":200,"code":"SUCCESS"}"""))
+        api.validateNickname("닉1")
+        val request = server.takeRequest()
+        assertEquals("/api/v1/members/nickname/validate", request.path)
+        assertEquals("닉1", bodyOf(request)["nickname"].toString().trim('"'))
+
+        server.enqueue(json("""{"status":409,"code":"U006"}""", 409))
+        assertEquals("U006", assertFailsWith<AppError.Api> { api.validateNickname("닉1") }.code)
+    }
+
+    @Test fun `비밀번호 변경의 JSON 토큰 쌍을 읽는다`() = blocking {
+        server.enqueue(json("""{"status":200,"code":"SUCCESS","data":{"accessToken":"a2","refreshToken":"r2","expiresIn":3600}}"""))
+        assertEquals(LoginSession("a2", "r2"), api.changePassword("oldpw", "newpw"))
     }
 
     @Test fun `로그인 - member 가 없어도 토큰만 있으면 된다`() = blocking {

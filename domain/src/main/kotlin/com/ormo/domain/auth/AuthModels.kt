@@ -1,14 +1,14 @@
 package com.ormo.domain.auth
 
 /** 이메일 인증을 쓰는 곳. 서버가 용도별로 코드를 따로 발급·검증한다. (비밀번호 변경은 현재 비밀번호 방식이라 인증 없음 — 디자인 5.2.1) */
-enum class VerifyPurpose { SIGNUP, PASSWORD_RESET }
+enum class VerifyPurpose { SIGNUP, PASSWORD_RESET, STUDENT_REVERIFY }
 
 /** 인증코드 발송 결과. 값은 서버 응답이 우선 (기본: 유효 300초 / 재발송 대기 60초 — 디자인 8.1). */
 data class SendCodeResult(val expiresInSec: Int, val resendAfterSec: Int)
 
 data class SignUpRequest(
     val email: String,
-    val name: String,
+    val nickname: String,
     val password: String,
     val verificationToken: String,
     val termsAgreed: Boolean,
@@ -27,6 +27,8 @@ sealed interface LoginFailure {
 
     /** 정지·탈퇴 계정 (0.1.3 "이용이 제한된 계정이에요") */
     data object Restricted : LoginFailure
+
+    data object ReverificationRequired : LoginFailure
 
     data object Network : LoginFailure
     data object Other : LoginFailure
@@ -51,7 +53,9 @@ sealed interface SendCodeFailure {
 }
 
 /** 가입 요청 거절 사유 (디자인 0.2.x) */
-enum class SignupRejection { EMAIL_TAKEN, VERIFICATION_INVALID, PASSWORD_INVALID, CONSENT_REQUIRED, NETWORK, OTHER }
+enum class SignupRejection { EMAIL_TAKEN, NICKNAME_TAKEN, NICKNAME_INVALID, VERIFICATION_INVALID, PASSWORD_INVALID, CONSENT_REQUIRED, NETWORK, OTHER }
+
+enum class NicknameCheckFailure { TAKEN, INVALID, NETWORK, OTHER }
 
 /** 비밀번호 재설정·변경에서 서버가 돌려주는 거절 (디자인 0.3.2, 5.2.1) */
 enum class PasswordFailure {
@@ -73,7 +77,7 @@ enum class PasswordFailure {
 /** 학교 메일 도메인 한 개. 도메인 목록은 서버가 준다 (D-23). 하나뿐이면 UI 는 선택 시트·▾ 없이 글자로만 표시. */
 data class SchoolDomain(val domain: String, val schoolId: String, val schoolName: String)
 
-/** 내 정보 (디자인 5.1.1: 이름만 표시, 닉네임 없음) */
+/** 내 정보. name은 고객에게 표시할 닉네임이다. */
 data class UserProfile(val name: String, val email: String?, val schoolName: String? = null)
 
 /** 인증코드 확인 실패: 코드 문제(틀림·만료·횟수 초과)이거나 확인 자체가 안 된 경우 */

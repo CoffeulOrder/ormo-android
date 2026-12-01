@@ -3,6 +3,8 @@ package com.ormo.data.orders
 import com.ormo.core.Outcome
 import com.ormo.core.Resettable
 import com.ormo.data.remote.AppError
+import com.ormo.data.remote.str
+import com.ormo.domain.model.OrderStatus
 import com.ormo.domain.orders.HistoryState
 import com.ormo.domain.orders.Order
 import com.ormo.domain.orders.OrderDetailRules
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.JsonObject
 
 data class OrderPage(val orders: List<Order>, val nextCursor: String?)
 
@@ -34,8 +37,8 @@ interface MyOrdersApi {
 enum class LoadFailure { NETWORK, OTHER }
 
 sealed interface CancelFailure {
-    /** 접수되어 취소할 수 없음 (4.4.2) — [latest] 로 화면을 최신 상태로 바꾼다. 못 받았으면 null */
-    data class NotCancelable(val latest: Order?) : CancelFailure
+    /** 충돌 뒤 조회한 상세와, 조회 실패 시에도 사용할 수 있는 서버 상태. */
+    data class NotCancelable(val latest: Order?, val reportedStatus: OrderStatus? = null) : CancelFailure
     data object Network : CancelFailure
     data object Other : CancelFailure
 }
@@ -117,7 +120,9 @@ class OrderRepository(
         if (e.status == 409) {
             // 취소를 누른 순간 매장이 받은 경우: 최신 상태를 받아 화면을 바꾼다
             val latest = (load(orderId) as? Outcome.Ok)?.value
-            Outcome.Fail(CancelFailure.NotCancelable(latest))
+            val errorData = (e.body as? JsonObject)?.get("data") as? JsonObject
+            val reportedStatus = OrderStatus.parse(errorData?.get("currentStatus").str())
+            Outcome.Fail(CancelFailure.NotCancelable(latest, reportedStatus))
         } else {
             Outcome.Fail(CancelFailure.Other)
         }

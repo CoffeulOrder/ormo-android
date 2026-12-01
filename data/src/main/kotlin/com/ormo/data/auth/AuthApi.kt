@@ -32,9 +32,9 @@ data class RefreshResult(val accessToken: String, val refreshToken: String? = nu
  *
  *   POST   /verifications/email          { email, purpose }            -> { email, expiresInSeconds, resendAvailableInSeconds }   (SM-1)
  *   POST   /verifications/email/confirm  { email, purpose, code }      -> { verificationToken, expiresInSeconds }                  (SM-2)
- *   POST   /members                      { verificationToken, name, password, agreements:[{type,version,agreed}] }
+ *   POST   /members                      { verificationToken, nickname, password, agreements:[{type,version,agreed}] }
  *                                                                      -> { memberId, name, email, school:{schoolId,name,campus}, accessToken, refreshToken, expiresIn }  (SM-3)
- *   POST   /auth/login                   { email, password }           -> { accessToken, refreshToken, expiresIn, member:{memberId,name,schoolId} }  (MS-1)
+ *   POST   /auth/login                   { email, password, verificationToken? } -> { accessToken, refreshToken, expiresIn, member:{memberId,nickname,schoolId} }  (MS-1)
  *   POST   /auth/refresh                 { refreshToken }              -> { accessToken, refreshToken, expiresIn }                 (MS-3, 회전)
  *   POST   /auth/logout                  { refreshToken }              (Authorization 필요)                                        (MS-4)
  *   POST   /members/password-reset       { verificationToken, newPassword }  (이메일은 토큰에 묶임)                                 (SM-6)
@@ -49,13 +49,15 @@ interface AuthApi {
     suspend fun sendEmailCode(email: String, purpose: VerifyPurpose): SendCodeResult
     suspend fun verifyEmailCode(email: String, purpose: VerifyPurpose, code: String): String
 
+    suspend fun validateNickname(nickname: String)
+
     /** 가입 응답에 토큰이 있으면 돌려준다(가입 후 바로 로그인). 없으면 null → 호출한 쪽이 로그인한다. */
     suspend fun signUp(req: SignUpRequest): LoginSession?
-    suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean): LoginSession
+    suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean, verificationToken: String? = null): LoginSession
     suspend fun refresh(refreshToken: String): RefreshResult
     suspend fun logout(refreshToken: String)
     suspend fun resetPassword(email: String, verificationToken: String, newPassword: String)
-    suspend fun changePassword(currentPassword: String, newPassword: String)
+    suspend fun changePassword(currentPassword: String, newPassword: String): LoginSession?
     suspend fun me(): UserProfile
 
     /** 회원 탈퇴 (5.3.1: 비밀번호 확인 후). 진행 중 주문이 있으면 서버가 거절한다 (5.3.2). */
@@ -91,12 +93,16 @@ class RemoteAuthApi(private val client: ApiClient) : AuthApi {
         return (raw as? JsonObject)?.get("verificationToken").str() ?: throw AppError.Schema("confirm")
     }
 
+    override suspend fun validateNickname(nickname: String) {
+        client.post("/members/nickname/validate", buildJsonObject { put("nickname", nickname) })
+    }
+
     override suspend fun signUp(req: SignUpRequest): LoginSession? {
         val raw = client.post(
             "/members",
             buildJsonObject {
                 put("verificationToken", req.verificationToken)
-                put("name", req.name)
+                put("nickname", req.nickname)
                 put("password", req.password)
                 // 추천인 코드: BE 에 아직 필드가 없다 (베타 꺼짐). 값이 있을 때만 싣는다.
                 if (!req.referralCode.isNullOrBlank()) put("referralCode", req.referralCode)
@@ -118,12 +124,13 @@ class RemoteAuthApi(private val client: ApiClient) : AuthApi {
         put("agreed", agreed)
     }
 
-    override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean): LoginSession {
+    override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean, verificationToken: String?): LoginSession {
         val raw = client.post(
             "/auth/login",
             buildJsonObject {
                 put("email", email)
                 put("password", password)
+                if (verificationToken != null) put("verificationToken", verificationToken)
             },
         )
         return AuthParsers.loggedIn(raw) ?: throw AppError.Schema("login")
@@ -149,14 +156,17 @@ class RemoteAuthApi(private val client: ApiClient) : AuthApi {
         )
     }
 
-    override suspend fun changePassword(currentPassword: String, newPassword: String) {
-        client.patch(
+    override suspend fun changePassword(currentPassword: String, newPassword: String): LoginSession? {
+        val raw = client.patch(
             "/members/me/password",
             buildJsonObject {
                 put("currentPassword", currentPassword)
                 put("newPassword", newPassword)
             },
         )
+        val result = raw as? JsonObject ?: return null
+        if ("accessToken" !in result && "refreshToken" !in result) return null
+        return AuthParsers.loggedIn(result) ?: throw AppError.Schema("passwordChange")
     }
 
     override suspend fun me(): UserProfile = AuthParsers.profile(client.get("/members/me"))
@@ -184,14 +194,14 @@ internal object AuthParsers {
     fun loggedIn(raw: JsonElement?): LoginSession? {
         val o = raw as? JsonObject ?: return null
         val member = o["member"] as? JsonObject
-        return session(o, schoolId = member?.get("schoolId").id(), name = member?.get("name").str())
+        return session(o, schoolId = member?.get("schoolId").id(), name = member?.get("nickname").str() ?: member?.get("name").str())
     }
 
     /** 가입 응답: 토큰은 최상위, 이름은 최상위, 학교는 `school` 안 */
     fun registered(raw: JsonElement?): LoginSession? {
         val o = raw as? JsonObject ?: return null
         val school = o["school"] as? JsonObject
-        return session(o, schoolId = school?.get("schoolId").id(), name = o["name"].str())
+        return session(o, schoolId = school?.get("schoolId").id(), name = o["nickname"].str() ?: o["name"].str())
     }
 
     private fun session(o: JsonObject, schoolId: String?, name: String?): LoginSession? {
@@ -203,12 +213,12 @@ internal object AuthParsers {
     fun refreshResult(raw: JsonElement?): RefreshResult {
         val o = raw as? JsonObject ?: throw AppError.Schema("refresh")
         val access = o["accessToken"].str() ?: throw AppError.Schema("refresh")
-        return RefreshResult(access, o["refreshToken"].str(), o["name"].str())
+        return RefreshResult(access, o["refreshToken"].str(), o["nickname"].str() ?: o["name"].str())
     }
 
     fun profile(raw: JsonElement?): UserProfile {
         val o = raw as? JsonObject ?: throw AppError.Schema("me")
-        val name = o["name"].str() ?: throw AppError.Schema("me.name")
+        val name = o["nickname"].str() ?: o["name"].str() ?: throw AppError.Schema("me.nickname")
         val schoolName = (o["school"] as? JsonObject)?.get("name").str()?.takeIf { it.isNotBlank() }
         return UserProfile(name, o["email"].str(), schoolName)
     }

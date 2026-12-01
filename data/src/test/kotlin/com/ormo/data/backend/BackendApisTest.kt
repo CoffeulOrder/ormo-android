@@ -330,6 +330,33 @@ class BackendApisTest {
         assertEquals(8000, o.refundAmount)
     }
 
+    @Test fun `새 주문 종료 상태와 서버 취소 가능 여부를 보존한다`() = runBlocking {
+        val api = RemoteMyOrdersApi(client)
+        for (status in listOf(OrderStatus.AUTO_CANCELED, OrderStatus.UNCLAIMED, OrderStatus.PARTIALLY_REFUNDED)) {
+            routes = { ok(detail.replace("ACCEPTED", status.name)) }
+            val order = api.fetchOrder("77")
+            assertEquals(status, order.status)
+            assertTrue(order.status.showsInHistory)
+        }
+
+        routes = { ok(detail.replace("ACCEPTED", "REQUESTED")) }
+        val order = api.fetchOrder("77")
+        assertEquals(com.ormo.domain.orders.CancelButton.DISABLED, com.ormo.domain.orders.OrderDetailRules.view(order).cancel)
+    }
+
+    @Test fun `부분 환불 금액과 수령 방법 수령 기한을 서버에서 읽는다`() = runBlocking {
+        routes = {
+            ok(detail.replace("ACCEPTED", "PARTIALLY_REFUNDED").replace(
+                """"refundStatus":null""",
+                """"refundStatus":"SUCCEEDED","refund":{"refundedAmount":1500},"fulfillmentType":"DINE_IN","pickupDeadline":"2026-11-25T10:22:00+09:00"""",
+            ))
+        }
+        val order = RemoteMyOrdersApi(client).fetchOrder("77")
+        assertEquals(com.ormo.domain.order.PickupMethod.DINE_IN, order.pickup)
+        assertEquals(1500, order.refundAmount)
+        assertEquals(java.time.Instant.parse("2026-11-25T01:22:00Z"), order.deadline)
+    }
+
     @Test fun `주문 목록 - 항목이 상세 모양이 아니면 상세를 다시 받는다, 다음 페이지 커서`() = runBlocking {
         routes = { r ->
             when {

@@ -50,7 +50,8 @@ import com.ormo.customer.ui.theme.Space
 import com.ormo.domain.auth.ConsentId
 import com.ormo.domain.auth.SignupNotice
 import com.ormo.domain.auth.SignupStep
-import com.ormo.domain.rules.NameRules
+import com.ormo.domain.rules.NicknameRules
+import com.ormo.domain.auth.NicknameCheckFailure
 
 /**
  * 회원가입 (디자인 0.2): 한 화면에 하나씩 이메일 → 코드 → 이름 → 비밀번호 → 약관(시트) → 완료.
@@ -104,6 +105,8 @@ fun SignupScreen(
         SignupStep.NAME -> NameStep(
             value = ui.nameInput,
             error = ui.nameError,
+            nicknameProblem = ui.nicknameProblem,
+            checking = ui.checkingNickname,
             canConfirm = ui.canConfirmName,
             onChange = vm::onNameChanged,
             onConfirm = vm::confirmName,
@@ -218,25 +221,30 @@ internal fun DomainSheet(domains: List<String>, selected: String?, onSelect: (St
 @Composable
 private fun NameStep(
     value: String,
-    error: NameRules.Error?,
+    error: NicknameRules.Error?,
+    nicknameProblem: NicknameCheckFailure?,
+    checking: Boolean,
     canConfirm: Boolean,
     onChange: (String) -> Unit,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
 ) {
     FormScreen(
-        title = "이름을 입력해주세요",
+        title = "닉네임을 입력해주세요",
         onBack = onBack,
-        bottom = { OrmoButton("확인", onConfirm, Modifier.fillMaxWidth(), size = ButtonSize.XL, enabled = canConfirm) },
+        bottom = { OrmoButton("확인", onConfirm, Modifier.fillMaxWidth(), size = ButtonSize.XL, enabled = canConfirm || checking, loading = checking) },
     ) {
         OrmoField(
             value = value,
             onValueChange = onChange,
-            label = "이름",
-            // TODO(spec 0.2.3): 허용 글자와 오류 문구는 개발과 확정 필요 — 지금은 이모지·기호를 막는 문구
-            error = when (error) {
-                NameRules.Error.INVALID_CHARS -> "이름은 한글과 영문만 입력할 수 있어요"
-                NameRules.Error.TOO_LONG -> "이름은 ${NameRules.MAX_LENGTH}자까지 입력할 수 있어요"
+            label = "닉네임",
+            error = when {
+                error == NicknameRules.Error.INVALID_CHARS -> "닉네임은 한글, 영문, 숫자만 입력할 수 있어요"
+                error == NicknameRules.Error.TOO_LONG -> "닉네임은 ${NicknameRules.MAX_LENGTH}자까지 입력할 수 있어요"
+                nicknameProblem == NicknameCheckFailure.TAKEN -> "이미 사용 중인 닉네임이에요"
+                nicknameProblem == NicknameCheckFailure.INVALID -> "사용할 수 없는 닉네임이에요"
+                nicknameProblem == NicknameCheckFailure.NETWORK -> "인터넷 연결을 확인해주세요"
+                nicknameProblem == NicknameCheckFailure.OTHER -> "잠시 후 다시 확인해주세요"
                 else -> null
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),

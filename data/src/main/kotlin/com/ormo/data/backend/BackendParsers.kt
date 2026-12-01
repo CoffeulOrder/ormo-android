@@ -10,6 +10,7 @@ import com.ormo.domain.model.MenuItem
 import com.ormo.domain.model.OptionChoice
 import com.ormo.domain.model.OptionGroup
 import com.ormo.domain.model.OrderStatus
+import com.ormo.domain.order.PickupMethod
 import com.ormo.domain.orders.CancelActor
 import com.ormo.domain.orders.Order
 import com.ormo.domain.orders.OrderLine
@@ -169,8 +170,7 @@ internal object BackendParsers {
 
     /**
      * 주문 상태. 앱에는 ACCEPTED(매장 수락, 제조 전)가 없어 '만드는 중'으로 묶는다 (BE_GUIDE_MAPPING §2, 디자인 확인 필요).
-     * TODO(BE): 미수령(UNCLAIMED) 에 해당하는 상태를 확인.
-     */
+         */
     fun orderStatus(s: String?): OrderStatus = when (s?.uppercase()) {
         "PENDING_PAYMENT" -> OrderStatus.PENDING_PAYMENT
         "REQUESTED" -> OrderStatus.REQUESTED
@@ -179,6 +179,9 @@ internal object BackendParsers {
         "COMPLETED" -> OrderStatus.COMPLETED
         "REJECTED" -> OrderStatus.REJECTED
         "CANCELED", "CANCELLED" -> OrderStatus.CANCELED
+        "AUTO_CANCELED" -> OrderStatus.AUTO_CANCELED
+        "UNCLAIMED" -> OrderStatus.UNCLAIMED
+        "PARTIALLY_REFUNDED" -> OrderStatus.PARTIALLY_REFUNDED
         "EXPIRED" -> OrderStatus.EXPIRED
         "REFUNDED" -> OrderStatus.REFUNDED
         else -> throw AppError.Schema("order.status=$s")
@@ -208,7 +211,14 @@ internal object BackendParsers {
         }
         val refund = o["refundStatus"].str()?.uppercase()
         val finalStatus = if (status == OrderStatus.COMPLETED && refund in REFUND_DONE) OrderStatus.REFUNDED else status
-        val closed = instant(tl?.get("canceledAt")) ?: instant(tl?.get("rejectedAt"))
+        val summary = o["refund"] as? JsonObject
+        val closed = when (status) {
+            OrderStatus.AUTO_CANCELED -> instant(tl?.get("autoCanceledAt"))
+            OrderStatus.UNCLAIMED -> instant(tl?.get("unclaimedAt"))
+            OrderStatus.PARTIALLY_REFUNDED -> instant(tl?.get("partiallyRefundedAt"))
+            OrderStatus.REFUNDED -> instant(tl?.get("refundedAt"))
+            else -> null
+        } ?: instant(tl?.get("canceledAt")) ?: instant(tl?.get("rejectedAt"))
         return Order(
             id = o["orderId"].id() ?: throw AppError.Schema("order.orderId"),
             pickupNumber = o["pickupNo"].intValue(),
@@ -217,13 +227,18 @@ internal object BackendParsers {
             status = finalStatus,
             lines = lines,
             totalAmount = o["totalAmount"].intValue() ?: lines.sumOf { it.amount },
-            refundAmount = if (finalStatus == OrderStatus.REFUNDED) o["totalAmount"].intValue() else null,
+            refundAmount = summary?.get("refundedAmount").intValue()
+                ?: o["totalAmount"].intValue().takeIf { finalStatus == OrderStatus.REFUNDED },
+            pickup = if (o["fulfillmentType"].str() == "DINE_IN") PickupMethod.DINE_IN else PickupMethod.TAKEOUT,
             placedAt = placed,
             makingAt = instant(tl?.get("makingAt")) ?: instant(tl?.get("acceptedAt")),
             readyAt = instant(tl?.get("readyAt")),
             completedAt = instant(tl?.get("completedAt")),
             closedAt = closed,
+            pickupDeadline = instant(o["pickupDeadline"]),
+            discardMinutes = o["discardMinutes"].intValue(),
             aheadCount = o["aheadCount"].longValue()?.toInt(),
+            cancelable = o["cancelable"].boolValue() == true,
             // TODO(BE): 취소 주체(고객/매장) 필드가 없어, 거절 사유가 있으면 매장, 아니면 고객 취소로 본다
             canceledBy = if (status == OrderStatus.CANCELED) (if (o["rejectReason"].str() != null) CancelActor.STORE else CancelActor.CUSTOMER) else null,
             reason = o["rejectReasonDetail"].str() ?: o["rejectReason"].str(),

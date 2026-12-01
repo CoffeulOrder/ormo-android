@@ -47,7 +47,7 @@ class OrderStatusTest {
         assertEquals(
             setOf(
                 OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELED,
-                OrderStatus.REFUNDED, OrderStatus.UNCLAIMED,
+                OrderStatus.AUTO_CANCELED, OrderStatus.REFUNDED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.UNCLAIMED,
             ),
             history,
         )

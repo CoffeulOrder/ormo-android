@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicReference
 
 data class RefreshedTokens(val accessToken: String, val refreshToken: String? = null)
 
@@ -19,13 +20,10 @@ data class RefreshedTokens(val accessToken: String, val refreshToken: String? = 
  *    ※ RN 은 네트워크 오류가 아니면 전부 거절로 보고 세션을 지웠다. 서버 장애로 로그아웃되지 않도록 여기서 좁혔다.
  */
 class SessionManager {
-    @Volatile
-    var accessToken: String? = null
-        private set
+    private val currentTokens = AtomicReference<RefreshedTokens?>(null)
 
-    @Volatile
-    var refreshToken: String? = null
-        private set
+    val accessToken: String? get() = currentTokens.get()?.accessToken
+    val refreshToken: String? get() = currentTokens.get()?.refreshToken
 
     val hasRefreshToken: Boolean get() = refreshToken != null
 
@@ -42,13 +40,11 @@ class SessionManager {
 
     /** `refreshToken` 을 생략(null)하면 기존 리프레시 토큰을 유지한다 */
     fun set(accessToken: String, refreshToken: String? = null) {
-        this.accessToken = accessToken
-        if (refreshToken != null) this.refreshToken = refreshToken
+        currentTokens.updateAndGet { RefreshedTokens(accessToken, refreshToken ?: it?.refreshToken) }
     }
 
     fun clear() {
-        accessToken = null
-        refreshToken = null
+        currentTokens.set(null)
     }
 
     /**
@@ -58,20 +54,19 @@ class SessionManager {
      */
     suspend fun refresh(staleAccessToken: String?, call: suspend (refreshToken: String) -> RefreshedTokens): String? =
         mutex.withLock {
-            val current = accessToken
-            if (current != null && current != staleAccessToken) return@withLock current
-            val rt = refreshToken ?: return@withLock null
+            val current = currentTokens.get() ?: return@withLock null
+            if (current.accessToken != staleAccessToken) return@withLock current.accessToken
+            val rt = current.refreshToken ?: return@withLock null
             try {
                 val tokens = call(rt)
-                accessToken = tokens.accessToken
-                tokens.refreshToken?.let {
-                    refreshToken = it
-                    onRefreshTokenRotated?.invoke(it)
-                }
-                tokens.accessToken
+                val updated = tokens.copy(refreshToken = tokens.refreshToken ?: rt)
+                if (!currentTokens.compareAndSet(current, updated)) return@withLock accessToken
+                tokens.refreshToken?.let { onRefreshTokenRotated?.invoke(it) }
+                updated.accessToken
             } catch (e: AppError.Api) {
+                if (currentTokens.get() !== current) return@withLock accessToken
                 if (!isRejection(e.status)) throw e
-                clear()
+                if (!currentTokens.compareAndSet(current, null)) return@withLock accessToken
                 _expired.tryEmit(Unit)
                 null
             }

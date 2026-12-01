@@ -78,48 +78,21 @@ class InputRulesTest {
         assertFalse(VerificationCodeRules.isComplete("12345a"))
     }
 
-    // ---- 이름 ----
-
-    @Test fun `이름 정상 입력`() {
-        assertNull(NameRules.validate("가을"))
-        assertNull(NameRules.validate("가 을"))
-        assertNull(NameRules.validate("Autumn"))
-        assertNull(NameRules.validate("가".repeat(10)))
+    @Test fun `닉네임에 한글 영문 숫자를 최대 9자로 허용한다`() {
+        assertNull(NicknameRules.validate("가을Autu12"))
+        assertNull(NicknameRules.validate("가".repeat(9)))
+        assertEquals(NicknameRules.Error.TOO_LONG, NicknameRules.validate("가".repeat(10)))
     }
 
-    @Test fun `이름 앞뒤 공백 제거 가운데 띄어쓰기 유지`() {
-        assertEquals("가 을", NameRules.normalize("  가 을  "))
+    @Test fun `닉네임은 NFKC로 정규화한다`() {
+        assertEquals("가A1", NicknameRules.normalize(" 가Ａ１ "))
+        assertNull(NicknameRules.validate(" 가Ａ１ "))
     }
 
-    @Test fun `이름이 비었거나 공백뿐이면 EMPTY`() {
-        assertEquals(NameRules.Error.EMPTY, NameRules.validate(""))
-        assertEquals(NameRules.Error.EMPTY, NameRules.validate("   "))
-    }
-
-    @Test fun `이름이 11자면 TOO_LONG`() {
-        assertEquals(NameRules.Error.TOO_LONG, NameRules.validate("가".repeat(11)))
-    }
-
-    @Test fun `한글 영문 가운데 공백을 합쳐 10자까지 - 앞뒤 공백은 세지 않는다`() {
-        assertNull(NameRules.validate("가을 Autumn"))           // 2 + 1 + 6 = 9
-        assertNull(NameRules.validate("가을 Autumns"))          // 10
-        assertEquals(NameRules.Error.TOO_LONG, NameRules.validate("가을  Autumns")) // 11 (공백 2개)
-        assertNull(NameRules.validate("  " + "가".repeat(10) + "  "))
-    }
-
-    @Test fun `숫자는 INVALID_CHARS - 한글과 영문만`() {
-        assertEquals(NameRules.Error.INVALID_CHARS, NameRules.validate("Ormo1"))
-        assertEquals(NameRules.Error.INVALID_CHARS, NameRules.validate("가을2"))
-        assertNull(NameRules.validate("Ormo 가을"))
-    }
-
-    @Test fun `이모지와 기호는 INVALID_CHARS`() {
-        assertEquals(NameRules.Error.INVALID_CHARS, NameRules.validate("가을😀"))
-        assertEquals(NameRules.Error.INVALID_CHARS, NameRules.validate("a!b"))
-    }
-
-    @Test fun `이모지는 한 글자로 센다`() {
-        // 10자 + 이모지 1개 = 11 code points → TOO_LONG (UTF-16 길이로 세면 12)
-        assertEquals(NameRules.Error.TOO_LONG, NameRules.validate("가".repeat(10) + "😀"))
+    @Test fun `내부 공백 자모 이모지 특수문자와 비어 있는 닉네임을 거절한다`() {
+        assertEquals(NicknameRules.Error.EMPTY, NicknameRules.validate("  "))
+        for (input in listOf("가 을", "ㄱ", "가을😀", "a!b")) {
+            assertEquals(NicknameRules.Error.INVALID_CHARS, NicknameRules.validate(input), input)
+        }
     }
 }

@@ -66,31 +66,24 @@ object VerificationCodeRules {
     fun isComplete(code: String): Boolean = code.length == LENGTH && code.all { it in '0'..'9' }
 }
 
-object NameRules {
-    const val MAX_LENGTH = 10
+object NicknameRules {
+    const val MAX_LENGTH = 9
 
     enum class Error { EMPTY, TOO_LONG, INVALID_CHARS }
 
-    /** 앞뒤 공백 제거, 가운데 띄어쓰기는 유지 (디자인 0.2.3) */
-    fun normalize(raw: String): String = raw.trim()
+    fun normalize(raw: String): String = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC).trim()
 
     /**
-     * 한글·영문·가운데 띄어쓰기를 합쳐 1~10자, 공백만은 불가. **한글·영문·띄어쓰기만** 허용 — 숫자·기호·이모지는 불가 (Figma 0.2.3 '이름은 한글과 영문만 입력할 수 있어요').
-     * 한글 조합 중에는 호출하지 말 것 (UI 가 조합 완료 후에만 검사).
+     * 정규화된 한글 음절, ASCII 영문자와 숫자를 최대 9자까지 허용한다.
      */
     fun validate(raw: String): Error? {
         val name = normalize(raw)
         if (name.isEmpty()) return Error.EMPTY
         if (name.codePointCount(0, name.length) > MAX_LENGTH) return Error.TOO_LONG
-        val ok = name.codePoints().allMatch { cp -> cp == ' '.code || isHangul(cp) || isLatinLetter(cp) }
+        val ok = name.all { it in '가'..'힣' || it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' }
         return if (ok) null else Error.INVALID_CHARS
     }
 
-    /** 한글 음절·자모 (조합 중인 자모 포함) */
-    private fun isHangul(cp: Int): Boolean =
-        cp in 0xAC00..0xD7A3 || cp in 0x1100..0x11FF || cp in 0x3130..0x318F || cp in 0xA960..0xA97F || cp in 0xD7B0..0xD7FF
-
-    private fun isLatinLetter(cp: Int): Boolean = cp in 'A'.code..'Z'.code || cp in 'a'.code..'z'.code
 }
 
 /** 회원가입 추천인 코드 (FeatureFlags.referral 이 켜졌을 때만 입력칸을 보인다). 영문/숫자 4~12자, 비워 두면 보내지 않는다. */

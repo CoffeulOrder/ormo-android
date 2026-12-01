@@ -7,6 +7,7 @@ import com.ormo.data.local.SessionStore
 import com.ormo.data.remote.AppError
 import com.ormo.data.remote.SessionManager
 import com.ormo.domain.auth.LoginFailure
+import com.ormo.domain.auth.NicknameCheckFailure
 import com.ormo.domain.auth.PasswordFailure
 import com.ormo.domain.auth.SendCodeFailure
 import com.ormo.domain.auth.SendCodeResult
@@ -91,7 +92,7 @@ class AuthRepository(
     init {
         // 갱신 거절 → 세션 종료 (구독이 먼저 걸리도록 즉시 시작)
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            sessions.expired.collect { endSession(expired = true) }
+            sessions.expired.collect { if (sessions.accessToken == null) endSession(expired = true) }
         }
         sessions.onRefreshTokenRotated = { rt ->
             val sid = _schoolId.value
@@ -150,9 +151,10 @@ class AuthRepository(
         password: String,
         schoolId: String?,
         autoLogin: Boolean = true,
+        verificationToken: String? = null,
     ): Outcome<Unit, LoginFailure> {
         val session = try {
-            api.login(email, password, schoolId, autoLogin)
+            api.login(email, password, schoolId, autoLogin, verificationToken)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -160,6 +162,23 @@ class AuthRepository(
         }
         establish(session, schoolId, autoLogin)
         return Outcome.Ok(Unit)
+    }
+
+    suspend fun validateNickname(nickname: String): Outcome<Unit, NicknameCheckFailure> = try {
+        api.validateNickname(nickname)
+        Outcome.Ok(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: AppError.Api) {
+        Outcome.Fail(when (e.status) {
+            400 -> NicknameCheckFailure.INVALID
+            409 -> NicknameCheckFailure.TAKEN
+            else -> NicknameCheckFailure.OTHER
+        })
+    } catch (e: AppError.Network) {
+        Outcome.Fail(NicknameCheckFailure.NETWORK)
+    } catch (e: Exception) {
+        Outcome.Fail(NicknameCheckFailure.OTHER)
     }
 
     /**
@@ -254,16 +273,21 @@ class AuthRepository(
 
     // ---- 비밀번호 ----
 
-    /** 비밀번호 변경 (현재 비밀번호 확인). 성공하면 모든 기기가 로그아웃되므로 이 기기도 로그인 화면으로. */
+    /** 새 토큰 쌍을 받으면 현재 기기 세션을 교체한다. 기존 서버가 토큰을 돌려주지 않으면 로그인 화면으로 이동한다. */
     suspend fun changePassword(current: String, new: String): Outcome<Unit, PasswordFailure> {
-        try {
+        val renewed = try {
             api.changePassword(current, new)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             return Outcome.Fail(AuthErrors.password(e))
         }
-        endSession(expired = false, notice = AuthNotice.PASSWORD_CHANGED)
+        if (renewed == null) {
+            endSession(expired = false, notice = AuthNotice.PASSWORD_CHANGED)
+        } else if (_status.value == AuthStatus.SIGNED_IN) {
+            sessions.set(renewed.accessToken, renewed.refreshToken)
+            if (persist) saveSession(PersistedSession(_schoolId.value, renewed.refreshToken))
+        }
         return Outcome.Ok(Unit)
     }
 
@@ -319,6 +343,7 @@ class AuthRepository(
     }
 
     private suspend fun saveSession(s: PersistedSession) = storeLock.withLock {
+        if (!persist || sessions.refreshToken != s.refreshToken) return@withLock
         try {
             store.save(s)
         } catch (e: CancellationException) {
