@@ -35,8 +35,9 @@ object LiveOrderRules {
             .firstOrNull()
 
     private fun priority(s: OrderStatus) = when (s) {
-        OrderStatus.READY -> 3
-        OrderStatus.MAKING -> 2
+        OrderStatus.READY -> 4
+        OrderStatus.MAKING -> 3
+        OrderStatus.ACCEPTED -> 2
         else -> 1
     }
 
@@ -72,6 +73,10 @@ object LiveOrderRules {
                     otherActiveCount = others,
                 )
             }
+            LiveBarStage.ACCEPTED -> LiveBarView(
+                order.id, stage, 1, "주문이 접수됐어요", order.storeName,
+                describe(num, "주문이 접수됐어요", order.storeName), others,
+            )
             LiveBarStage.MAKING -> {
                 // Figma 2.1.4 Flat: 만드는 중에도 '범석관 카페 · 내 앞에 2건'
                 val ahead = order.aheadCount?.let { "내 앞에 ${it}건" }
@@ -122,6 +127,7 @@ object OngoingNotificationRules {
         val n = order.pickupNumber?.let { "${it}번 " } ?: ""
         val result = when (order.status) {
             OrderStatus.REQUESTED -> OngoingNotification(order.id, "주문 확인 중이에요", order.storeName, false, maxEnd, false)
+            OrderStatus.ACCEPTED -> OngoingNotification(order.id, "주문이 접수됐어요", order.storeName, false, maxEnd, false)
             OrderStatus.MAKING -> OngoingNotification(order.id, "음료를 만들고 있어요", order.storeName, false, maxEnd, false)
             OrderStatus.READY -> OngoingNotification(
                 order.id, "음료가 준비됐어요",

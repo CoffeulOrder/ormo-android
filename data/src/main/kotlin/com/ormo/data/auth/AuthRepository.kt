@@ -221,9 +221,8 @@ class AuthRepository(
     suspend fun signOut() = endSession(expired = false)
 
     private suspend fun endSession(expired: Boolean, notice: AuthNotice? = null, revokeOnServer: Boolean = !expired) {
-        val rt = sessions.refreshToken
         persist = false
-        sessions.clear()
+        val tokens = sessions.clear()
         clearSession()
         resetter.resetAll()
         _schoolId.value = null
@@ -231,10 +230,11 @@ class AuthRepository(
         _notice.value = notice ?: if (expired) AuthNotice.SESSION_EXPIRED else null
         _status.value = AuthStatus.SIGNED_OUT
         // 서버 폐기는 실패해도 로그아웃은 끝난 것이다 (만료로 끝난 세션의 토큰은 이미 거절된 것이라 보내지 않는다)
-        if (rt != null && revokeOnServer) {
+        val refreshToken = tokens?.refreshToken
+        if (tokens != null && refreshToken != null && revokeOnServer) {
             scope.launch {
                 try {
-                    api.logout(rt)
+                    api.logout(tokens.accessToken, refreshToken)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

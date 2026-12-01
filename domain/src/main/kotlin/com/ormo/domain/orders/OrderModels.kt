@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 enum class CancelActor { CUSTOMER, STORE }
+enum class OrderRefundStatus { REQUESTED, SUCCEEDED, FAILED }
 
 /**
  * 주문에 담긴 한 줄. 재주문(4.2.1)을 위해 메뉴 id 와 옵션 선택지 id 를 함께 가진다.
@@ -63,6 +64,8 @@ data class Order(
     val cardMasked: String? = null,
     val approvalNumber: String? = null,
     val cancelable: Boolean = true,
+    val refundStatus: OrderRefundStatus? = null,
+    val acceptedAt: Instant? = null,
 ) {
     val canCancel: Boolean get() = status.isCancelable && cancelable
 

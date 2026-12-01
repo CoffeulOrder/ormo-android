@@ -138,7 +138,7 @@ class OrderDetailViewModel(
         polling?.cancel()
         _ui.update { it.copy(confirmCancel = false, cancelling = true) }
         viewModelScope.launch {
-            when (val r = repo.cancel(orderId)) {
+            when (val r = repo.cancel(orderId, current.order)) {
                 is Outcome.Ok -> {
                     _ui.update { it.copy(order = r.value, cancelling = false) }
                     _events.send(DetailEvent.Toast(OrderDetailRules.CANCELED_TOAST))

@@ -267,13 +267,18 @@ class RemoteMyOrdersApi(private val client: ApiClient, private val activePageSiz
         return OrderPage(orders, if (hasNext) (p + 1).toString() else null)
     }
 
-    /**
-     * 고객 취소는 접수 대기에서만 (이미 수락됐으면 OD006 409). 요청 본문의 필수 값은 확인되지 않아 빈 본문을 보낸다 (TODO(BE)).
-     * 응답 모양도 문서에서 확인되지 않아, 취소 뒤 상세를 다시 받아 돌려준다.
-     */
-    override suspend fun cancel(orderId: String): Order {
-        client.post("/orders/$orderId/cancel", buildJsonObject {})
-        return fetchOrder(orderId)
+    override suspend fun cancel(orderId: String): Order = cancelAndReload(orderId, previous = null)
+
+    override suspend fun cancel(order: Order): Order = cancelAndReload(order.id, previous = order)
+
+    private suspend fun cancelAndReload(orderId: String, previous: Order?): Order {
+        val response = client.post("/orders/$orderId/cancel", buildJsonObject {})
+        // POST의 취소 결과로 이미 확정된 상태는 후속 GET이 실패해도 표시한다.
+        return try {
+            fetchOrder(orderId)
+        } catch (error: AppError) {
+            previous?.let { BackendParsers.canceledOrder(it, response) } ?: throw error
+        }
     }
 }
 

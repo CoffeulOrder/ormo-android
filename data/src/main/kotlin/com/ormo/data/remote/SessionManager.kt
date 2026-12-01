@@ -43,9 +43,8 @@ class SessionManager {
         currentTokens.updateAndGet { RefreshedTokens(accessToken, refreshToken ?: it?.refreshToken) }
     }
 
-    fun clear() {
-        currentTokens.set(null)
-    }
+    /** 현재 토큰 쌍을 메모리에서 제거하고 반환한다. */
+    fun clear(): RefreshedTokens? = currentTokens.getAndSet(null)
 
     /**
      * 액세스 토큰 갱신. 새 액세스 토큰을 돌려주고, 갱신 불가(세션 종료됨)면 null.

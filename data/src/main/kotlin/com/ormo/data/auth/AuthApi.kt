@@ -36,7 +36,7 @@ data class RefreshResult(val accessToken: String, val refreshToken: String? = nu
  *                                                                      -> { memberId, name, email, school:{schoolId,name,campus}, accessToken, refreshToken, expiresIn }  (SM-3)
  *   POST   /auth/login                   { email, password, verificationToken? } -> { accessToken, refreshToken, expiresIn, member:{memberId,nickname,schoolId} }  (MS-1)
  *   POST   /auth/refresh                 { refreshToken }              -> { accessToken, refreshToken, expiresIn }                 (MS-3, 회전)
- *   POST   /auth/logout                  { refreshToken }              (Authorization 필요)                                        (MS-4)
+ *   POST   /auth/logout                  { refreshToken }              (폐기할 세션의 Authorization 필요)                                        (MS-4)
  *   POST   /members/password-reset       { verificationToken, newPassword }  (이메일은 토큰에 묶임)                                 (SM-6)
  *   PATCH  /members/me/password          { currentPassword, newPassword }    (성공하면 서버가 모든 기기 세션 폐기)                    (SM-5)
  *   GET    /members/me                   -> { memberId, name, email, school:{schoolId,name,campus}, createdAt }                    (SM-4)
@@ -55,7 +55,7 @@ interface AuthApi {
     suspend fun signUp(req: SignUpRequest): LoginSession?
     suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean, verificationToken: String? = null): LoginSession
     suspend fun refresh(refreshToken: String): RefreshResult
-    suspend fun logout(refreshToken: String)
+    suspend fun logout(accessToken: String, refreshToken: String)
     suspend fun resetPassword(email: String, verificationToken: String, newPassword: String)
     suspend fun changePassword(currentPassword: String, newPassword: String): LoginSession?
     suspend fun me(): UserProfile
@@ -141,8 +141,12 @@ class RemoteAuthApi(private val client: ApiClient) : AuthApi {
         return AuthParsers.refreshResult(raw)
     }
 
-    override suspend fun logout(refreshToken: String) {
-        client.post("/auth/logout", buildJsonObject { put("refreshToken", refreshToken) })
+    override suspend fun logout(accessToken: String, refreshToken: String) {
+        client.post(
+            "/auth/logout",
+            buildJsonObject { put("refreshToken", refreshToken) },
+            headers = mapOf("Authorization" to "Bearer $accessToken"),
+        )
     }
 
     /** 이메일은 보내지 않는다 — 인증 토큰(PASSWORD_RESET)에 묶여 있다 */

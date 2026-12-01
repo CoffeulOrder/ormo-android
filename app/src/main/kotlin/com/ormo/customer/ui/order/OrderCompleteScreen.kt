@@ -225,6 +225,7 @@ fun OrderCompleteScreen(vm: OrderCompleteViewModel, onStatus: (orderId: String) 
 
 private fun statusText(o: Order): String = when (o.status) {
     OrderStatus.REQUESTED -> "매장에서 확인하고 있어요"
+    OrderStatus.ACCEPTED -> "주문이 접수됐어요"
     OrderStatus.MAKING -> "음료를 만들고 있어요"
     OrderStatus.READY -> "음료가 준비됐어요"
     else -> "-"

@@ -105,12 +105,13 @@ class LivePanelState {
 
 internal fun stageLabel(stage: LiveBarStage): String = when (stage) {
     LiveBarStage.CONFIRMING -> "주문 확인 중"
+    LiveBarStage.ACCEPTED -> "접수 완료"
     LiveBarStage.MAKING -> "만드는 중"
     LiveBarStage.READY -> "픽업 대기"
 }
 
 internal fun stageFraction(stage: LiveBarStage): Float = when (stage) {
-    LiveBarStage.CONFIRMING -> 1f / 3f
+    LiveBarStage.CONFIRMING, LiveBarStage.ACCEPTED -> 1f / 3f
     LiveBarStage.MAKING -> 2f / 3f
     LiveBarStage.READY -> 1f
 }
@@ -264,12 +265,12 @@ fun LiveOrderFlatBar(bar: LiveBarView, onClick: () -> Unit, modifier: Modifier =
 @Composable
 private fun LiveIllustration(stage: LiveBarStage, reduced: Boolean) {
     val lottieRes = when (stage) {
-        LiveBarStage.CONFIRMING -> R.raw.ormo_live_checking
+        LiveBarStage.CONFIRMING, LiveBarStage.ACCEPTED -> R.raw.ormo_live_checking
         LiveBarStage.MAKING -> R.raw.ormo_live_making
         LiveBarStage.READY -> R.raw.ormo_live_ready
     }
     val stillRes = when (stage) {
-        LiveBarStage.CONFIRMING -> R.drawable.ormo_live_checking_still
+        LiveBarStage.CONFIRMING, LiveBarStage.ACCEPTED -> R.drawable.ormo_live_checking_still
         LiveBarStage.MAKING -> R.drawable.ormo_live_making_still
         LiveBarStage.READY -> R.drawable.ormo_live_ready_still
     }

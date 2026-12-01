@@ -195,8 +195,8 @@ class ApiClient(
     }
 
     companion object {
-        /** 401 이 와도 갱신을 시도하지 않는 경로 (로그인 실패/갱신 자체의 거절은 "세션 만료" 가 아니다) */
-        val NO_REFRESH = setOf("/auth/login", "/auth/refresh")
+        /** 로그아웃은 이미 지운 세션을 폐기하므로, 이후 로그인한 세션으로 갱신하지 않는다. */
+        val NO_REFRESH = setOf("/auth/login", "/auth/refresh", "/auth/logout")
 
         /** BE 공통 오류 C002: 액세스 토큰이 없거나 틀리거나 만료 */
         const val TOKEN_INVALID_CODE = "C002"

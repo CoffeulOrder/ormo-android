@@ -32,6 +32,7 @@ interface MyOrdersApi {
     suspend fun fetchActive(): List<Order>
     suspend fun fetchHistoryPage(cursor: String?, limit: Int): OrderPage
     suspend fun cancel(orderId: String): Order
+    suspend fun cancel(order: Order): Order = cancel(order.id)
 }
 
 enum class LoadFailure { NETWORK, OTHER }
@@ -112,16 +113,19 @@ class OrderRepository(
     }
 
     // ---- 취소 ----
-    suspend fun cancel(orderId: String): Outcome<Order, CancelFailure> = try {
-        Outcome.Ok(api.cancel(orderId).also(::sync))
+    suspend fun cancel(orderId: String, currentOrder: Order? = null): Outcome<Order, CancelFailure> = try {
+        val canceled = if (currentOrder?.id == orderId) api.cancel(currentOrder) else api.cancel(orderId)
+        Outcome.Ok(canceled.also(::sync))
     } catch (e: CancellationException) {
         throw e
     } catch (e: AppError.Api) {
         if (e.status == 409) {
             // 취소를 누른 순간 매장이 받은 경우: 최신 상태를 받아 화면을 바꾼다
-            val latest = (load(orderId) as? Outcome.Ok)?.value
             val errorData = (e.body as? JsonObject)?.get("data") as? JsonObject
             val reportedStatus = OrderStatus.parse(errorData?.get("currentStatus").str())
+            val latest = (load(orderId) as? Outcome.Ok)?.value
+                ?: currentOrder?.takeIf { it.id == orderId }
+                    ?.let { it.copy(status = reportedStatus ?: it.status, cancelable = false).also(::sync) }
             Outcome.Fail(CancelFailure.NotCancelable(latest, reportedStatus))
         } else {
             Outcome.Fail(CancelFailure.Other)

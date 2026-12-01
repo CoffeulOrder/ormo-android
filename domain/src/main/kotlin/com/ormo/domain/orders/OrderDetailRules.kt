@@ -60,6 +60,7 @@ object OrderDetailRules {
                 subline = order.aheadCount?.let { "내 앞에 ${it}건" },
                 cancel = if (order.canCancel) CancelButton.ENABLED else CancelButton.DISABLED,
             )
+            OrderStatus.ACCEPTED -> base(order, "${n}주문이 접수됐어요", cancel = CancelButton.DISABLED)
             OrderStatus.MAKING -> base(order, "${n}주문을 만들고 있어요", cancel = CancelButton.DISABLED)
             OrderStatus.READY -> base(
                 order, "${n}주문을 픽업해주세요",
@@ -73,21 +74,22 @@ object OrderDetailRules {
             )
             OrderStatus.REJECTED -> base(
                 order, "매장에서 주문을 받지 못했어요",
-                reasonBox = reasonOf(order), infoBox = REFUND_NOTICE,
+                reasonBox = reasonOf(order), infoBox = cancellationRefundNotice(order, REFUND_NOTICE),
                 actions = REORDER_RECEIPT,
             )
             OrderStatus.CANCELED ->
                 if (order.canceledBy == CancelActor.STORE) {
                     base(
                         order, "매장 사정으로 주문이 취소됐어요",
-                        reasonBox = reasonOf(order), infoBox = REFUND_NOTICE,
+                        reasonBox = reasonOf(order), infoBox = cancellationRefundNotice(order, REFUND_NOTICE),
                         actions = REORDER_RECEIPT,
                     )
                 } else {
                     // 직접 취소: 단계 바 숨김, 안내 상자에 환불 안내, 영수증은 취소 영수증, 다시 담을 수 있게 재주문
-                    base(order, "주문을 취소했어요", infoBox = CANCELED_NOTICE, actions = REORDER_RECEIPT) // Figma 4.3.4: [재주문](보조) + [영수증 보기]
+                    base(order, "주문을 취소했어요", infoBox = cancellationRefundNotice(order, CANCELED_NOTICE), actions = REORDER_RECEIPT)
                 }
-            OrderStatus.AUTO_CANCELED -> base(order, "주문이 자동 취소됐어요", reasonBox = AUTO_REJECTED_REASON, infoBox = REFUND_NOTICE, actions = REORDER_RECEIPT)
+            OrderStatus.AUTO_CANCELED -> base(order, "주문이 자동 취소됐어요", reasonBox = AUTO_REJECTED_REASON,
+                infoBox = cancellationRefundNotice(order, REFUND_NOTICE), actions = REORDER_RECEIPT)
             OrderStatus.REFUNDED -> base(
                 order, "${formatWon(order.refundAmount ?: order.totalAmount)}을 환불했어요",
                 infoBox = REFUNDED_NOTICE,
@@ -106,6 +108,13 @@ object OrderDetailRules {
             OrderStatus.PENDING_PAYMENT -> base(order, "결제를 확인하고 있어요")
             OrderStatus.EXPIRED -> base(order, "결제 가능 시간이 지났어요")
         }
+    }
+
+    private fun cancellationRefundNotice(order: Order, fallback: String): String = when (order.refundStatus) {
+        OrderRefundStatus.REQUESTED -> "환불을 처리하고 있어요."
+        OrderRefundStatus.FAILED -> "환불 처리가 완료되지 않았어요. 매장에 문의해주세요."
+        OrderRefundStatus.SUCCEEDED -> REFUNDED_NOTICE
+        null -> fallback
     }
 
     private fun reasonOf(order: Order): String? =
@@ -134,6 +143,9 @@ object OrderDetailRules {
         val times = listOf(order.placedAt, order.makingAt, order.readyAt, order.completedAt)
         return when (order.status) {
             OrderStatus.REQUESTED -> build(times, current = 0)
+            OrderStatus.ACCEPTED -> build(times, current = 0).mapIndexed { index, step ->
+                if (index == 0) step.copy(label = "접수 완료", time = order.acceptedAt ?: step.time) else step
+            }
             OrderStatus.MAKING -> build(times, current = 1)
             OrderStatus.READY -> build(times, current = 2)
             // Figma 4.3.4: 마지막 칸 '픽업 완료'가 현재 단계처럼 파랗게 (막대는 모두 채움)
@@ -176,7 +188,7 @@ object OrderDetailRules {
         OrderStatus.REJECTED -> "매장에서 주문을 거절했어요"
         OrderStatus.AUTO_CANCELED -> "주문이 자동 취소됐어요"
         OrderStatus.CANCELED -> if (canceledBy == CancelActor.STORE) "매장에서 주문을 취소했어요" else "이미 취소된 주문이에요"
-        OrderStatus.MAKING, OrderStatus.READY, OrderStatus.COMPLETED -> NOT_CANCELABLE_TOAST
+        OrderStatus.ACCEPTED, OrderStatus.MAKING, OrderStatus.READY, OrderStatus.COMPLETED -> NOT_CANCELABLE_TOAST
         else -> "주문 상태가 바뀌어 취소할 수 없어요"
     }
 

@@ -44,7 +44,7 @@ class FakeAuthApi : AuthApi {
 
     val refreshCalls = mutableListOf<String>()
     val loginCalls = mutableListOf<List<Any?>>()
-    val logoutCalls = mutableListOf<String>()
+    val logoutCalls = mutableListOf<Pair<String, String>>()
     var meCalls = 0
 
     override suspend fun sendEmailCode(email: String, purpose: VerifyPurpose) = sendCodeImpl(email, purpose)
@@ -59,8 +59,8 @@ class FakeAuthApi : AuthApi {
         refreshCalls += refreshToken
         return refreshImpl(refreshToken)
     }
-    override suspend fun logout(refreshToken: String) {
-        logoutCalls += refreshToken
+    override suspend fun logout(accessToken: String, refreshToken: String) {
+        logoutCalls += accessToken to refreshToken
         logoutImpl(refreshToken)
     }
     override suspend fun resetPassword(email: String, verificationToken: String, newPassword: String) =
@@ -308,7 +308,22 @@ class AuthRepositoryTest {
         assertNull(r.schoolId.value)
         assertNull(r.profile.value)
         assertNull(r.notice.value)
-        assertEquals(listOf("r1"), api.logoutCalls)
+        assertEquals(listOf("a1" to "r1"), api.logoutCalls)
+    }
+
+    @Test fun `폐기 대기 중 다시 로그인해도 이전 토큰 쌍만 폐기한다`() = runTest {
+        val r = repo()
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+
+        r.signOut()
+        api.loginImpl = { _, _, _, _ -> LoginSession("replacement-access", "replacement-refresh") }
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+        runCurrent()
+
+        assertEquals(listOf("a1" to "r1"), api.logoutCalls)
+        assertEquals(AuthStatus.SIGNED_IN, r.status.value)
+        assertEquals("replacement-access", sessions.accessToken)
+        assertEquals(PersistedSession("s1", "replacement-refresh"), store.load())
     }
 
     @Test fun `서버 폐기 요청이 실패해도 로그아웃은 끝난다`() = runTest {

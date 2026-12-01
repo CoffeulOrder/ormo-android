@@ -94,7 +94,7 @@ class FakeBackend(private val latencyMs: Long = 500) {
             return RefreshResult("access-$email", null, users[email]?.name ?: "가을")
         }
 
-        override suspend fun logout(refreshToken: String) { delay(latencyMs) }
+        override suspend fun logout(accessToken: String, refreshToken: String) { delay(latencyMs) }
 
         override suspend fun resetPassword(email: String, verificationToken: String, newPassword: String) {
             delay(latencyMs)

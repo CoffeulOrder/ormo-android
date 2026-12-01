@@ -23,10 +23,12 @@ import kotlin.test.assertNull
 class RemoteAuthApiTest {
     private lateinit var server: MockWebServer
     private lateinit var api: RemoteAuthApi
+    private lateinit var sessions: SessionManager
 
     @BeforeTest fun setUp() {
         server = MockWebServer().also { it.start() }
-        api = RemoteAuthApi(ApiClient(server.url("/api/v1").toString(), SessionManager()))
+        sessions = SessionManager()
+        api = RemoteAuthApi(ApiClient(server.url("/api/v1").toString(), sessions))
     }
 
     @AfterTest fun tearDown() {
@@ -168,15 +170,30 @@ class RemoteAuthApiTest {
         Unit
     }
 
+    @Test fun `로그아웃이 거절돼도 이후 로그인한 세션으로 갱신하지 않는다`() = blocking {
+        sessions.set("replacement-access", "replacement-refresh")
+        server.enqueue(json("""{"status":401,"code":"C002"}""", 401))
+        assertEquals(401, assertFailsWith<AppError.Api> { api.logout("original-access", "original-refresh") }.status)
+
+        val logout = server.takeRequest()
+        assertEquals("/api/v1/auth/logout", logout.path)
+        assertEquals("Bearer original-access", logout.getHeader("Authorization"))
+        assertEquals(Json.parseToJsonElement("""{"refreshToken":"original-refresh"}""").jsonObject, bodyOf(logout))
+        assertEquals(1, server.requestCount)
+        assertEquals("replacement-access", sessions.accessToken)
+        assertEquals("replacement-refresh", sessions.refreshToken)
+    }
+
     @Test fun `로그아웃 비밀번호 재설정 변경 탈퇴 - 경로와 메서드와 본문`() = blocking {
         repeat(4) { server.enqueue(json("""{"status":200,"code":"SUCCESS","message":"ok"}""")) }
-        api.logout("r1")
+        api.logout("a1", "r1")
         api.resetPassword("a@b.c", "tok", "new12345")
         api.changePassword("old12345", "new12345")
         api.withdraw("pw12345")
 
         val logout = server.takeRequest()
         assertEquals("/api/v1/auth/logout", logout.path)
+        assertEquals("Bearer a1", logout.getHeader("Authorization"))
         assertEquals("r1", bodyOf(logout)["refreshToken"].toString().trim('"'))
 
         val reset = server.takeRequest()
