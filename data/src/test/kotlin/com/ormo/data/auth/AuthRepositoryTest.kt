@@ -19,7 +19,9 @@ import com.ormo.domain.auth.SignupRejection
 import com.ormo.domain.auth.UserProfile
 import com.ormo.domain.auth.VerifyCodeFailure
 import com.ormo.domain.auth.VerifyPurpose
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -33,7 +35,7 @@ class FakeAuthApi : AuthApi {
     var loginImpl: suspend (String, String, String?, Boolean) -> LoginSession = { _, _, _, _ -> LoginSession("a1", "r1") }
     var signUpImpl: suspend (SignUpRequest) -> LoginSession? = { null }
     var logoutImpl: suspend (String) -> Unit = {}
-    var changePasswordImpl: suspend (String, String) -> Unit = { _, _ -> }
+    var changePasswordImpl: suspend (String, String) -> LoginSession? = { _, _ -> null }
     var resetPasswordImpl: suspend (String, String, String) -> Unit = { _, _, _ -> }
     var sendCodeImpl: suspend (String, VerifyPurpose) -> SendCodeResult = { _, _ -> SendCodeResult(300, 60) }
     var verifyImpl: suspend (String, VerifyPurpose, String) -> String = { _, _, _ -> "tok" }
@@ -42,13 +44,14 @@ class FakeAuthApi : AuthApi {
 
     val refreshCalls = mutableListOf<String>()
     val loginCalls = mutableListOf<List<Any?>>()
-    val logoutCalls = mutableListOf<String>()
+    val logoutCalls = mutableListOf<Pair<String, String>>()
     var meCalls = 0
 
     override suspend fun sendEmailCode(email: String, purpose: VerifyPurpose) = sendCodeImpl(email, purpose)
     override suspend fun verifyEmailCode(email: String, purpose: VerifyPurpose, code: String) = verifyImpl(email, purpose, code)
+    override suspend fun validateNickname(nickname: String) = Unit
     override suspend fun signUp(req: SignUpRequest) = signUpImpl(req)
-    override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean): LoginSession {
+    override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean, verificationToken: String?): LoginSession {
         loginCalls += listOf(email, password, schoolId, autoLogin)
         return loginImpl(email, password, schoolId, autoLogin)
     }
@@ -56,8 +59,8 @@ class FakeAuthApi : AuthApi {
         refreshCalls += refreshToken
         return refreshImpl(refreshToken)
     }
-    override suspend fun logout(refreshToken: String) {
-        logoutCalls += refreshToken
+    override suspend fun logout(accessToken: String, refreshToken: String) {
+        logoutCalls += accessToken to refreshToken
         logoutImpl(refreshToken)
     }
     override suspend fun resetPassword(email: String, verificationToken: String, newPassword: String) =
@@ -305,7 +308,22 @@ class AuthRepositoryTest {
         assertNull(r.schoolId.value)
         assertNull(r.profile.value)
         assertNull(r.notice.value)
-        assertEquals(listOf("r1"), api.logoutCalls)
+        assertEquals(listOf("a1" to "r1"), api.logoutCalls)
+    }
+
+    @Test fun `폐기 대기 중 다시 로그인해도 이전 토큰 쌍만 폐기한다`() = runTest {
+        val r = repo()
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+
+        r.signOut()
+        api.loginImpl = { _, _, _, _ -> LoginSession("replacement-access", "replacement-refresh") }
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+        runCurrent()
+
+        assertEquals(listOf("a1" to "r1"), api.logoutCalls)
+        assertEquals(AuthStatus.SIGNED_IN, r.status.value)
+        assertEquals("replacement-access", sessions.accessToken)
+        assertEquals(PersistedSession("s1", "replacement-refresh"), store.load())
     }
 
     @Test fun `서버 폐기 요청이 실패해도 로그아웃은 끝난다`() = runTest {
@@ -374,7 +392,10 @@ class AuthRepositoryTest {
         r.signIn("kim@eulji.ac.kr", "pw", "s1")
         runCurrent()
         var seen: Pair<String, String>? = null
-        api.changePasswordImpl = { cur, new -> seen = cur to new }
+        api.changePasswordImpl = { cur, new ->
+            seen = cur to new
+            null
+        }
 
         assertEquals(Outcome.Ok(Unit), r.changePassword("old12345", "new12345"))
         runCurrent()
@@ -384,6 +405,38 @@ class AuthRepositoryTest {
         assertEquals(AuthNotice.PASSWORD_CHANGED, r.notice.value)
         assertNull(store.load())
         assertEquals(1, resettable.resets)
+    }
+
+    @Test fun `비밀번호 변경 응답의 토큰 쌍이 메모리와 자동 로그인 저장소를 교체한다`() = runTest {
+        val r = repo()
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+        api.changePasswordImpl = { _, _ -> LoginSession("new-access", "new-refresh") }
+
+        assertEquals(Outcome.Ok(Unit), r.changePassword("old12345", "new12345"))
+
+        assertEquals(AuthStatus.SIGNED_IN, r.status.value)
+        assertEquals("new-access", sessions.accessToken)
+        assertEquals(PersistedSession("s1", "new-refresh"), store.load())
+        assertEquals(0, resettable.resets)
+    }
+
+    @Test fun `늦게 도착한 이전 토큰 갱신이 비밀번호 변경 결과를 덮지 않는다`() = runTest {
+        val r = repo()
+        r.signIn("kim@eulji.ac.kr", "pw", "s1")
+        val staleRefresh = CompletableDeferred<RefreshedTokens>()
+        val refreshing = launch {
+            sessions.refresh("a1") { staleRefresh.await() }
+        }
+        runCurrent()
+
+        api.changePasswordImpl = { _, _ -> LoginSession("new-access", "new-refresh") }
+        assertEquals(Outcome.Ok(Unit), r.changePassword("old12345", "new12345"))
+        staleRefresh.complete(RefreshedTokens("stale-access", "stale-refresh"))
+        refreshing.join()
+        runCurrent()
+
+        assertEquals("new-access", sessions.accessToken)
+        assertEquals(PersistedSession("s1", "new-refresh"), store.load())
     }
 
     @Test fun `비밀번호 변경 거절은 로그인 상태를 유지한다`() = runTest {

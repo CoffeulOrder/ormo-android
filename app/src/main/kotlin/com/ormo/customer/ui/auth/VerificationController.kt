@@ -31,6 +31,7 @@ class VerificationController(
     private val onVerified: (token: String) -> Unit,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+    private var generation = 0
     private val _state = MutableStateFlow<VerificationState?>(null)
     val state: StateFlow<VerificationState?> = _state
 
@@ -49,7 +50,12 @@ class VerificationController(
         _state.value = VerificationState.started(result, clock())
     }
 
-    fun reset() { _state.value = null }
+    fun reset() {
+        generation++
+        _state.value = null
+        _sending.value = false
+        _notice.value = null
+    }
 
     fun onCodeChanged(raw: String, email: String) {
         val now = clock()
@@ -60,12 +66,15 @@ class VerificationController(
 
     private fun submit(email: String, code: String) {
         _state.update { it?.onSubmitStarted() }
+        val startedIn = generation
         scope.launch {
-            when (val r = auth.verifyEmailCode(email, purpose, code)) {
+            val r = auth.verifyEmailCode(email, purpose, code)
+            if (generation != startedIn) return@launch
+            when (r) {
                 is Outcome.Ok -> {
                     _state.update { it?.onVerified() }
                     delay(VERIFIED_DELAY_MS) // 맞으면 0.7초 뒤 다음 화면 (0.2.2)
-                    onVerified(r.value)
+                    if (generation == startedIn) onVerified(r.value)
                 }
                 is Outcome.Fail -> when (val f = r.failure) {
                     is VerifyCodeFailure.Code -> _state.update { it?.onFailed(f.error, clock(), f.remainingAttempts) }
@@ -81,8 +90,11 @@ class VerificationController(
         val cur = _state.value ?: return
         if (_sending.value || !cur.canResend(clock())) return
         _sending.value = true
+        val startedIn = generation
         scope.launch {
-            when (val r = auth.sendEmailCode(email, purpose)) {
+            val r = auth.sendEmailCode(email, purpose)
+            if (generation != startedIn) return@launch
+            when (r) {
                 is Outcome.Ok -> _state.update { it?.onResent(r.value, clock()) }
                 is Outcome.Fail -> _notice.value = when (r.failure) {
                     SendCodeFailure.DailyLimit -> CodeNotice.DAILY_LIMIT

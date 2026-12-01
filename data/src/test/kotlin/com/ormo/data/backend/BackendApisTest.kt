@@ -25,6 +25,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -311,15 +312,16 @@ class BackendApisTest {
         "timeline":{"placedAt":"2026-11-25T10:00:00+09:00","acceptedAt":"2026-11-25T10:02:00+09:00","makingAt":null,"readyAt":null,"completedAt":null,"canceledAt":null,"rejectedAt":null},
         "refundStatus":null,"rejectReasonDetail":null}"""
 
-    @Test fun `주문 상세 - 수락은 만드는 중으로, 시각과 줄을 옮긴다`() = runBlocking {
+    @Test fun `주문 상세 - 수락과 제조 시작을 구분하고 시각과 줄을 옮긴다`() = runBlocking {
         routes = { ok(detail) }
         val o = RemoteMyOrdersApi(client).fetchOrder("77")
         assertEquals("77", o.id); assertEquals(12, o.pickupNumber); assertEquals("범석관점", o.storeName)
-        assertEquals(OrderStatus.MAKING, o.status)
+        assertEquals(OrderStatus.ACCEPTED, o.status)
         assertEquals(3, o.aheadCount)
         assertEquals("HOT | 샷 추가", o.lines.single().optionSummary)
         assertEquals(8000, o.lines.single().amount); assertEquals(2, o.lines.single().qty)
-        assertEquals(java.time.OffsetDateTime.parse("2026-11-25T10:02:00+09:00").toInstant(), o.makingAt) // 수락 시각을 제조 시작으로
+        assertEquals(java.time.OffsetDateTime.parse("2026-11-25T10:02:00+09:00").toInstant(), o.acceptedAt)
+        assertNull(o.makingAt)
         assertEquals(8000, o.totalAmount)
     }
 
@@ -328,6 +330,33 @@ class BackendApisTest {
         val o = RemoteMyOrdersApi(client).fetchOrder("77")
         assertEquals(OrderStatus.REFUNDED, o.status)
         assertEquals(8000, o.refundAmount)
+    }
+
+    @Test fun `새 주문 종료 상태와 서버 취소 가능 여부를 보존한다`() = runBlocking {
+        val api = RemoteMyOrdersApi(client)
+        for (status in listOf(OrderStatus.AUTO_CANCELED, OrderStatus.UNCLAIMED, OrderStatus.PARTIALLY_REFUNDED)) {
+            routes = { ok(detail.replace("ACCEPTED", status.name)) }
+            val order = api.fetchOrder("77")
+            assertEquals(status, order.status)
+            assertTrue(order.status.showsInHistory)
+        }
+
+        routes = { ok(detail.replace("ACCEPTED", "REQUESTED")) }
+        val order = api.fetchOrder("77")
+        assertEquals(com.ormo.domain.orders.CancelButton.DISABLED, com.ormo.domain.orders.OrderDetailRules.view(order).cancel)
+    }
+
+    @Test fun `부분 환불 금액과 수령 방법 수령 기한을 서버에서 읽는다`() = runBlocking {
+        routes = {
+            ok(detail.replace("ACCEPTED", "PARTIALLY_REFUNDED").replace(
+                """"refundStatus":null""",
+                """"refundStatus":"SUCCEEDED","refund":{"refundedAmount":1500},"fulfillmentType":"DINE_IN","pickupDeadline":"2026-11-25T10:22:00+09:00"""",
+            ))
+        }
+        val order = RemoteMyOrdersApi(client).fetchOrder("77")
+        assertEquals(com.ormo.domain.order.PickupMethod.DINE_IN, order.pickup)
+        assertEquals(1500, order.refundAmount)
+        assertEquals(java.time.Instant.parse("2026-11-25T01:22:00Z"), order.deadline)
     }
 
     @Test fun `주문 목록 - 항목이 상세 모양이 아니면 상세를 다시 받는다, 다음 페이지 커서`() = runBlocking {
@@ -377,6 +406,21 @@ class BackendApisTest {
         routes = { err(409, "OD006", "지금 상태에서는 할 수 없는 요청이에요.") }
         val e = assertFailsWith<AppError.Api> { runBlocking { RemoteMyOrdersApi(client).cancel("77") } }
         assertEquals(409, e.status)
+    }
+
+    @Test fun `주문 취소 뒤 상세 조회가 실패해도 확정된 취소와 환불 진행을 유지한다`() = runBlocking {
+        val api = RemoteMyOrdersApi(client)
+        routes = { ok(detail.replace("ACCEPTED", "REQUESTED")) }
+        val before = api.fetchOrder("77")
+        routes = { r ->
+            if (r.method == "POST") ok("""{"orderId":77,"status":"CANCELED","canceledAt":"2026-11-25T10:01:00+09:00","refundStatus":"REQUESTED","refundAmount":8000}""")
+            else err(503, "C999")
+        }
+        val canceled = api.cancel(before)
+        assertEquals(OrderStatus.CANCELED, canceled.status)
+        assertFalse(canceled.canCancel)
+        assertEquals("환불을 처리하고 있어요.", com.ormo.domain.orders.OrderDetailRules.view(canceled).infoBox)
+        assertEquals(before.lines, canceled.lines)
     }
 
     // ───── 결제 게이트웨이 (개발 서버) ─────

@@ -18,7 +18,8 @@ import com.ormo.domain.auth.SignupRejection
 import com.ormo.domain.auth.SignupState
 import com.ormo.domain.auth.SignupStep
 import com.ormo.domain.auth.VerifyPurpose
-import com.ormo.domain.rules.NameRules
+import com.ormo.domain.rules.NicknameRules
+import com.ormo.domain.auth.NicknameCheckFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -40,13 +41,15 @@ data class SignupUi(
     val sending: Boolean = false,
     val emailProblem: EmailProblem? = null,
     val nameInput: String = "",
+    val checkingNickname: Boolean = false,
+    val nicknameProblem: NicknameCheckFailure? = null,
     val password: PasswordFormState = PasswordFormState(),
     val consent: ConsentState = ConsentState(),
     val submitting: Boolean = false,
 ) {
-    val nameError: NameRules.Error?
-        get() = NameRules.validate(nameInput).takeIf { it == NameRules.Error.INVALID_CHARS || it == NameRules.Error.TOO_LONG }
-    val canConfirmName: Boolean get() = NameRules.validate(nameInput) == null
+    val nameError: NicknameRules.Error?
+        get() = NicknameRules.validate(nameInput).takeIf { it != NicknameRules.Error.EMPTY }
+    val canConfirmName: Boolean get() = !checkingNickname && NicknameRules.validate(nameInput) == null
 }
 
 sealed interface SignupEvent {
@@ -139,10 +142,26 @@ class SignupViewModel(
         verification.resend(email)
     }
 
-    // ---- 이름 ----
-    fun onNameChanged(raw: String) = _ui.update { it.copy(nameInput = raw) }
+    // ---- 닉네임 ----
+    fun onNameChanged(raw: String) = _ui.update { it.copy(nameInput = raw, nicknameProblem = null) }
 
-    fun confirmName() = _ui.update { if (it.canConfirmName) it.copy(s = it.s.nameConfirmed(it.nameInput)) else it }
+    fun confirmName() {
+        val current = _ui.value
+        if (!current.canConfirmName || current.s.step != SignupStep.NAME) return
+        val nickname = NicknameRules.normalize(current.nameInput)
+        _ui.update { it.copy(checkingNickname = true, nicknameProblem = null) }
+        viewModelScope.launch {
+            val result = auth.validateNickname(nickname)
+            _ui.update { state ->
+                val checked = state.copy(checkingNickname = false)
+                if (state.s.step != SignupStep.NAME || NicknameRules.normalize(state.nameInput) != nickname) checked
+                else when (result) {
+                    is Outcome.Ok -> checked.copy(s = state.s.nameConfirmed(nickname))
+                    is Outcome.Fail -> checked.copy(nicknameProblem = result.failure)
+                }
+            }
+        }
+    }
 
     // ---- 비밀번호 ----
     fun onPasswordChanged(v: String) = _ui.update { it.copy(password = it.password.onPasswordChanged(v)) }
@@ -181,11 +200,17 @@ class SignupViewModel(
                         val next = ui.s.rejected(reason)
                         // 인증부터 다시 해야 하면 입력해 둔 비밀번호·코드 화면 상태도 비운다
                         val restart = next.step == SignupStep.EMAIL
+                        val nicknameProblem = when (reason) {
+                            SignupRejection.NICKNAME_TAKEN -> NicknameCheckFailure.TAKEN
+                            SignupRejection.NICKNAME_INVALID -> NicknameCheckFailure.INVALID
+                            else -> null
+                        }
                         if (restart) verification.reset()
                         ui.copy(
                             s = next,
                             submitting = false,
-                            password = if (restart || reason == SignupRejection.PASSWORD_INVALID) PasswordFormState() else ui.password,
+                            nicknameProblem = nicknameProblem,
+                            password = if (restart || nicknameProblem != null || reason == SignupRejection.PASSWORD_INVALID) PasswordFormState() else ui.password,
                             consent = if (restart) ConsentState() else ui.consent,
                         )
                     }
@@ -194,7 +219,7 @@ class SignupViewModel(
                         SignupRejection.OTHER, SignupRejection.CONSENT_REQUIRED -> events.send(SignupEvent.Snackbar("잠시 후 다시 시도해주세요"))
                         SignupRejection.PASSWORD_INVALID -> events.send(SignupEvent.Snackbar("비밀번호 규칙을 다시 확인해주세요"))
                         SignupRejection.VERIFICATION_INVALID -> events.send(SignupEvent.Snackbar("인증이 만료됐어요. 다시 인증해주세요"))
-                        SignupRejection.EMAIL_TAKEN -> Unit // 이메일 단계에 안내가 뜬다
+                        SignupRejection.EMAIL_TAKEN, SignupRejection.NICKNAME_INVALID, SignupRejection.NICKNAME_TAKEN -> Unit // 이메일 단계에 안내가 뜬다
                     }
                 }
             }

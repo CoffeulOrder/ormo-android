@@ -257,14 +257,17 @@ class ChangePasswordViewModel(private val c: AppContainer) : ViewModel() {
     fun onNew(v: String) = _ui.update { it.copy(form = it.form.onNewChanged(v)) }
     fun onConfirm(v: String) = _ui.update { it.copy(form = it.form.onConfirmChanged(v)) }
 
-    /** [변경하기]: 성공하면 모든 기기가 로그아웃되고 로그인 화면에서 '비밀번호를 변경했어요' (AppNav 가 세션 종료를 보고 이동) */
+    /** 비밀번호 변경과 현재 기기 세션 교체가 끝나면 입력을 초기화한다. */
     fun submit() {
         val s = _ui.value
         if (!s.form.canSubmit || s.submitting) return
         _ui.update { it.copy(submitting = true) }
         viewModelScope.launch {
             when (val r = c.auth.changePassword(s.form.current, s.form.new)) {
-                is Outcome.Ok -> Unit
+                is Outcome.Ok -> {
+                    _ui.value = ChangePasswordUi()
+                    _messages.send("비밀번호를 변경했어요")
+                }
                 is Outcome.Fail -> {
                     val f = r.failure
                     _ui.update {
@@ -405,7 +408,7 @@ fun WithdrawScreen(vm: WithdrawViewModel, onBack: () -> Unit, onOrders: () -> Un
         )
         Column(verticalArrangement = Arrangement.spacedBy(Space.s12), modifier = Modifier.padding(top = Space.s8)) {
             listOf(
-                "이름과 이메일은 바로 삭제돼요",
+                "닉네임과 이메일은 바로 삭제돼요",
                 "주문·결제 기록은 법에 따라 5년 동안 보관해요",
                 "같은 이메일로 다시 가입할 수 있어요",
             ).forEach { line ->

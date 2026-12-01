@@ -162,6 +162,10 @@ class MenuHomeViewModel(
                 _liveEvents.send("${number?.let { "${it}번 " }.orEmpty()}음료를 받았어요" to 3_000L)
             com.ormo.domain.model.OrderStatus.REJECTED, com.ormo.domain.model.OrderStatus.CANCELED ->
                 _liveEvents.send("주문이 취소됐어요" to 5_000L)
+            com.ormo.domain.model.OrderStatus.AUTO_CANCELED ->
+                _liveEvents.send("주문이 자동 취소됐어요" to 5_000L)
+            com.ormo.domain.model.OrderStatus.UNCLAIMED ->
+                _liveEvents.send("픽업 예정 시간이 지났어요" to 5_000L)
             else -> Unit
         }
     }

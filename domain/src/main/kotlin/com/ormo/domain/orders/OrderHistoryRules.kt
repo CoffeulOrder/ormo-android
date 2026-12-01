@@ -69,6 +69,8 @@ object OrderHistoryRules {
         OrderStatus.COMPLETED -> "픽업 완료"
         OrderStatus.REJECTED -> "주문 거절"
         OrderStatus.CANCELED -> if (order.canceledBy == CancelActor.STORE) "매장 주문 취소" else "주문 취소"
+        OrderStatus.AUTO_CANCELED -> "자동 취소"
+        OrderStatus.PARTIALLY_REFUNDED -> "부분 환불"
         OrderStatus.REFUNDED -> "환불 완료"
         OrderStatus.UNCLAIMED -> "미수령"
         else -> ""

@@ -16,6 +16,7 @@ enum class LoginMessage {
     /** 6.1.1 네트워크 오류 */
     NETWORK,
     OTHER,
+    REVERIFICATION_REQUIRED,
 }
 
 /**
@@ -70,6 +71,7 @@ data class LoginFormState(
                 message = LoginMessage.LOCKED,
                 lockedUntilMs = nowMs + failure.retryAfterSec * 1000L,
             )
+        LoginFailure.ReverificationRequired -> copy(submitting = false, message = LoginMessage.REVERIFICATION_REQUIRED)
         LoginFailure.Restricted -> copy(submitting = false, message = LoginMessage.RESTRICTED)
         LoginFailure.Network -> copy(submitting = false, message = LoginMessage.NETWORK)
         LoginFailure.Other -> copy(submitting = false, message = LoginMessage.OTHER)

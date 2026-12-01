@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 enum class CancelActor { CUSTOMER, STORE }
+enum class OrderRefundStatus { REQUESTED, SUCCEEDED, FAILED }
 
 /**
  * 주문에 담긴 한 줄. 재주문(4.2.1)을 위해 메뉴 id 와 옵션 선택지 id 를 함께 가진다.
@@ -37,7 +38,7 @@ data class Order(
     val status: OrderStatus,
     val lines: List<OrderLine>,
     val totalAmount: Int,
-    /** 환불 금액 (환불 완료 4.3.4, 부분 환불은 보류 D-01) */
+    /** 서버에서 처리 완료된 환불 금액. */
     val refundAmount: Int? = null,
     val pickup: PickupMethod = PickupMethod.TAKEOUT,
     /** 결제가 승인되어 접수 대기가 된 시각 = '주문 확인 중' 단계 시각 */
@@ -49,7 +50,7 @@ data class Order(
     val closedAt: Instant? = null,
     /** 서버가 직접 주는 받을 기한. 없으면 [readyAt] + [discardMinutes] */
     val pickupDeadline: Instant? = null,
-    /** 매장 설정 미수령 기준 시간(분, 10~30). 없으면 기본 20 */
+    /** 주문에 적용된 미수령 기준 시간. 서버 값이 없으면 기본 20분. */
     val discardMinutes: Int? = null,
     /** 내 앞 N건 = 접수 대기 + 제조 중 (서버 기준, 확인 필요) */
     val aheadCount: Int? = null,
@@ -62,7 +63,12 @@ data class Order(
     val paymentMethod: String? = null,
     val cardMasked: String? = null,
     val approvalNumber: String? = null,
+    val cancelable: Boolean = true,
+    val refundStatus: OrderRefundStatus? = null,
+    val acceptedAt: Instant? = null,
 ) {
+    val canCancel: Boolean get() = status.isCancelable && cancelable
+
     /** 받을 기한 (4.3.2): 서버 값 우선, 없으면 준비된 시각 + 미수령 기준 */
     val deadline: Instant?
         get() = pickupDeadline ?: readyAt?.let { OrderRules.pickupDeadline(it, discardMinutes) }

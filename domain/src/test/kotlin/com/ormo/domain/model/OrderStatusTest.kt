@@ -12,7 +12,7 @@ class OrderStatusTest {
     @Test fun `서버 상태 이름과 별칭을 해석한다`() {
         assertEquals(OrderStatus.REQUESTED, OrderStatus.parse("REQUESTED"))
         assertEquals(OrderStatus.REQUESTED, OrderStatus.parse("PENDING"))
-        assertEquals(OrderStatus.MAKING, OrderStatus.parse("ACCEPTED"))
+        assertEquals(OrderStatus.ACCEPTED, OrderStatus.parse("ACCEPTED"))
         assertEquals(OrderStatus.COMPLETED, OrderStatus.parse("PICKED_UP"))
         assertEquals(OrderStatus.UNCLAIMED, OrderStatus.parse("DISCARDED"))
         assertEquals(OrderStatus.PENDING_PAYMENT, OrderStatus.parse("PENDING_PAYMENT"))
@@ -35,7 +35,7 @@ class OrderStatusTest {
 
     @Test fun `진행 중 상태`() {
         val active = OrderStatus.entries.filter { it.isActive }
-        assertEquals(listOf(OrderStatus.REQUESTED, OrderStatus.MAKING, OrderStatus.READY), active)
+        assertEquals(listOf(OrderStatus.REQUESTED, OrderStatus.ACCEPTED, OrderStatus.MAKING, OrderStatus.READY), active)
     }
 
     @Test fun `취소는 접수 대기에서만 가능`() {
@@ -47,7 +47,7 @@ class OrderStatusTest {
         assertEquals(
             setOf(
                 OrderStatus.COMPLETED, OrderStatus.REJECTED, OrderStatus.CANCELED,
-                OrderStatus.REFUNDED, OrderStatus.UNCLAIMED,
+                OrderStatus.AUTO_CANCELED, OrderStatus.REFUNDED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.UNCLAIMED,
             ),
             history,
         )
@@ -62,6 +62,7 @@ class OrderStatusTest {
 
     @Test fun `주문 현황 바 단계`() {
         assertEquals(LiveBarStage.CONFIRMING, OrderStatus.REQUESTED.liveBarStage)
+        assertEquals(LiveBarStage.ACCEPTED, OrderStatus.ACCEPTED.liveBarStage)
         assertEquals(LiveBarStage.MAKING, OrderStatus.MAKING.liveBarStage)
         assertEquals(LiveBarStage.READY, OrderStatus.READY.liveBarStage)
         assertNull(OrderStatus.COMPLETED.liveBarStage)

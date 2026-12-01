@@ -223,7 +223,7 @@ fun NewPasswordStep(
             }
         }
         if (!name.isNullOrEmpty()) {
-            OrmoField(value = name, onValueChange = {}, label = "이름", enabled = false, clearable = false)
+            OrmoField(value = name, onValueChange = {}, label = "닉네임", enabled = false, clearable = false)
         }
     }
 }

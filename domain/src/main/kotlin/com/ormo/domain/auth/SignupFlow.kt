@@ -1,7 +1,7 @@
 package com.ormo.domain.auth
 
 import com.ormo.domain.rules.EmailRules
-import com.ormo.domain.rules.NameRules
+import com.ormo.domain.rules.NicknameRules
 
 enum class SignupStep { EMAIL, CODE, NAME, PASSWORD, CONSENT, DONE }
 
@@ -47,8 +47,8 @@ data class SignupState(
 
     /** 이름 [확인]. 규칙에 맞지 않으면 그대로. 앞뒤 공백은 제거해서 저장한다. */
     fun nameConfirmed(raw: String): SignupState {
-        if (step != SignupStep.NAME || NameRules.validate(raw) != null) return this
-        return copy(step = SignupStep.PASSWORD, name = NameRules.normalize(raw))
+        if (step != SignupStep.NAME || NicknameRules.validate(raw) != null) return this
+        return copy(step = SignupStep.PASSWORD, name = NicknameRules.normalize(raw))
     }
 
     fun passwordConfirmed(pw: String): SignupState =
@@ -69,7 +69,7 @@ data class SignupState(
         if (step != SignupStep.CONSENT || !consent.canSubmit) return null
         return SignUpRequest(
             email = email,
-            name = name,
+            nickname = name,
             password = password,
             verificationToken = token,
             termsAgreed = consent.isChecked(ConsentId.TERMS),
@@ -83,6 +83,7 @@ data class SignupState(
             copy(step = SignupStep.EMAIL, verificationToken = null, password = "", notice = SignupNotice.EMAIL_TAKEN)
         SignupRejection.VERIFICATION_INVALID ->
             copy(step = SignupStep.EMAIL, verificationToken = null, password = "", notice = SignupNotice.VERIFICATION_EXPIRED)
+        SignupRejection.NICKNAME_TAKEN, SignupRejection.NICKNAME_INVALID -> copy(step = SignupStep.NAME, password = "")
         SignupRejection.PASSWORD_INVALID -> copy(step = SignupStep.PASSWORD)
         SignupRejection.CONSENT_REQUIRED, SignupRejection.NETWORK, SignupRejection.OTHER -> this
     }

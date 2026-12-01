@@ -86,6 +86,39 @@ fun LoginScreen(
         if (notice != null) onNoticeShown()
     }
 
+    val reverificationEmail = ui.reverificationEmail
+    if (reverificationEmail != null) {
+        val verification by vm.verification.state.collectAsState()
+        val sendingCode by vm.verification.sending.collectAsState()
+        val verificationNotice by vm.verification.notice.collectAsState()
+        androidx.activity.compose.BackHandler(onBack = vm::dismissReverification)
+        if (verification == null) {
+            FormScreen(
+                firstStep = true,
+                title = "학교 이메일을 다시 인증해주세요",
+                onBack = vm::dismissReverification,
+                bottom = {
+                    OrmoButton("인증코드 받기", vm::sendReverificationCode, Modifier.fillMaxWidth(), size = ButtonSize.XL, loading = ui.sendingReverification)
+                },
+            ) {
+                Text(reverificationEmail, style = OrmoType.bodyMdRegular, color = Ormo.colors.textSecondary)
+                ui.reverificationError?.let { Text(it, style = OrmoType.bodyMdRegular, color = Ormo.colors.textDanger) }
+            }
+        } else {
+            CodeStep(
+                email = reverificationEmail,
+                verification = verification,
+                sending = sendingCode,
+                notice = verificationNotice,
+                onNoticeShown = vm.verification::clearNotice,
+                onCodeChanged = vm::onReverificationCodeChanged,
+                onResend = vm::resendReverificationCode,
+                onBack = vm::dismissReverification,
+            )
+        }
+        return
+    }
+
     val lockLabel = form.lockCountdownLabel(now)
     val canSubmit = form.canSubmit(now)
     // Figma 0.1.2: 잠긴 동안에도 두 칸이 빨갛고 오류 문구가 남는다
@@ -128,6 +161,7 @@ fun LoginScreen(
                 value = form.emailId,
                 onValueChange = vm::onEmailChanged,
                 label = "이메일",
+                enabled = !form.submitting,
                 suffix = form.domain?.let { "@$it" },
                 trailing = if (domains?.showsPicker == true) {
                     { Icon(OrmoIcons.ChevronDown, contentDescription = "학교 메일 선택", tint = Ormo.colors.iconPrimary, modifier = Modifier.size(Size.iconLg)) }
@@ -142,6 +176,7 @@ fun LoginScreen(
                 value = form.password,
                 onValueChange = vm::onPasswordChanged,
                 label = "비밀번호",
+                enabled = !form.submitting,
                 placeholder = "비밀번호를 입력해주세요",
                 error = if (invalid) "이메일이나 비밀번호를 다시 확인해주세요" else null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),

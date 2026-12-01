@@ -57,15 +57,21 @@ class FakeBackend(private val latencyMs: Long = 500) {
             return "verified-$email"
         }
 
+        override suspend fun validateNickname(nickname: String) {
+            delay(latencyMs)
+            if (users.values.any { it.name.equals(nickname, ignoreCase = true) }) throw AppError.Api(409, "U006")
+        }
+
         override suspend fun signUp(req: SignUpRequest): LoginSession? {
             delay(latencyMs)
             if (users.containsKey(req.email)) throw AppError.Api(409, "EMAIL_TAKEN")
-            users[req.email] = User(req.name, req.password)
+            validateNickname(req.nickname)
+            users[req.email] = User(req.nickname, req.password)
             currentEmail = req.email
-            return LoginSession("access-${req.email}", "r-${req.email}", schoolId = "s1", name = req.name)
+            return LoginSession("access-${req.email}", "r-${req.email}", schoolId = "s1", name = req.nickname)
         }
 
-        override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean): LoginSession {
+        override suspend fun login(email: String, password: String, schoolId: String?, autoLogin: Boolean, verificationToken: String?): LoginSession {
             delay(latencyMs)
             if (email.startsWith("banned")) throw AppError.Api(403, "ACCOUNT_RESTRICTED")
             val user = users[email]
@@ -88,7 +94,7 @@ class FakeBackend(private val latencyMs: Long = 500) {
             return RefreshResult("access-$email", null, users[email]?.name ?: "가을")
         }
 
-        override suspend fun logout(refreshToken: String) { delay(latencyMs) }
+        override suspend fun logout(accessToken: String, refreshToken: String) { delay(latencyMs) }
 
         override suspend fun resetPassword(email: String, verificationToken: String, newPassword: String) {
             delay(latencyMs)
@@ -98,12 +104,14 @@ class FakeBackend(private val latencyMs: Long = 500) {
             failCounts.remove(email) // 재설정하면 잠금 해제 (0.1.2)
         }
 
-        override suspend fun changePassword(currentPassword: String, newPassword: String) {
+        override suspend fun changePassword(currentPassword: String, newPassword: String): LoginSession {
             delay(latencyMs)
             val user = users[currentEmail] ?: throw AppError.Api(401, "AUTH_003")
             if (user.password != currentPassword) throw AppError.Api(400, "CURRENT_PASSWORD_MISMATCH")
             if (currentPassword == newPassword) throw AppError.Api(400, "PASSWORD_SAME_AS_OLD")
             user.password = newPassword
+            val email = currentEmail
+            return LoginSession("access-$email", "r-$email", schoolId = "s1", name = user.name)
         }
 
         override suspend fun me(): UserProfile {

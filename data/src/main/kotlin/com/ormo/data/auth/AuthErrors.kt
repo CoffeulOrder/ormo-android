@@ -2,6 +2,7 @@ package com.ormo.data.auth
 
 import com.ormo.data.remote.AppError
 import com.ormo.data.remote.intValue
+import com.ormo.data.remote.str
 import com.ormo.domain.auth.CodeError
 import com.ormo.domain.auth.LoginFailure
 import com.ormo.domain.auth.PasswordFailure
@@ -9,6 +10,7 @@ import com.ormo.domain.auth.SendCodeFailure
 import com.ormo.domain.auth.SignupRejection
 import com.ormo.domain.auth.VerifyCodeFailure
 import com.ormo.domain.profile.WithdrawFailure
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import java.time.Instant
@@ -49,6 +51,7 @@ object AuthErrors {
         return when {
             api.status == 423 || code in LOCKED ->
                 LoginFailure.Locked(retryAfterSec(api.body, "retryAfterSec") ?: secondsUntil(api.body, "lockedUntil", now) ?: DEFAULT_LOCK_SEC)
+            code == "AUTH_006" -> LoginFailure.ReverificationRequired
             code in RESTRICTED || (api.status == 403 && code == null) -> LoginFailure.Restricted
             code in INVALID_CREDENTIALS || api.status == 401 -> LoginFailure.InvalidCredentials
             api.status == 429 -> LoginFailure.Locked(retryAfterSec(api.body, "retryAfterSec") ?: DEFAULT_LOCK_SEC)
@@ -83,6 +86,9 @@ object AuthErrors {
         val api = e as? AppError.Api ?: return if (e is AppError.Network) SignupRejection.NETWORK else SignupRejection.OTHER
         val code = api.code
         return when {
+            code == "U006" -> SignupRejection.NICKNAME_TAKEN
+            code == "C001" && ((api.body as? JsonObject)?.get("errors") as? JsonArray)
+                ?.any { (it as? JsonObject)?.get("field").str() == "nickname" } == true -> SignupRejection.NICKNAME_INVALID
             code in EMAIL_TAKEN || (api.status == 409 && code == null) -> SignupRejection.EMAIL_TAKEN
             code in VERIFICATION_INVALID -> SignupRejection.VERIFICATION_INVALID
             code in PASSWORD_INVALID -> SignupRejection.PASSWORD_INVALID
