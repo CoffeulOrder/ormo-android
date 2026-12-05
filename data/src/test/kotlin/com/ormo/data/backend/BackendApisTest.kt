@@ -17,6 +17,7 @@ import com.ormo.domain.store.StoreStatus
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -357,6 +358,20 @@ class BackendApisTest {
         assertEquals(com.ormo.domain.order.PickupMethod.DINE_IN, order.pickup)
         assertEquals(1500, order.refundAmount)
         assertEquals(java.time.Instant.parse("2026-11-25T01:22:00Z"), order.deadline)
+    }
+
+    @Test fun `푸시 토큰 등록 - BE 와 합의한 경로와 본문`() = runBlocking {
+        routes = { ok("""{"deviceTokenId":1,"active":true}""") }
+        com.ormo.data.push.RemotePushTokenApi(client).register("fcm-token-123")
+        val request = seen.single()
+        assertEquals("PUT", request.method)
+        assertEquals("/devices/push-token", path(request))
+        assertEquals("Bearer tok", request.getHeader("Authorization"))
+        val body = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+        assertEquals(
+            mapOf("pushToken" to "fcm-token-123", "tokenType" to "FCM", "platform" to "ANDROID", "appType" to "CUSTOMER"),
+            body.mapValues { it.value.jsonPrimitive.content },
+        )
     }
 
     @Test fun `주문 목록 - 항목이 상세 모양이 아니면 상세를 다시 받는다, 다음 페이지 커서`() = runBlocking {

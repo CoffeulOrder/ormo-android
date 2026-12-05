@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <!-- CJ 로고에서 뽑은 색: 파랑 #006ECD, 주황 #FF9700, 빨강 #EE151E -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#111111"/></marker>
+  </defs>
+  <rect width="800" height="800" fill="#FFFFFF"/>
+  <text x="40" y="64" font-size="26" font-weight="700" fill="#111111">모듈 구조</text>
+  <text x="40" y="94" font-size="16" fill="#6B6B6B">규칙은 안쪽에, 플랫폼은 바깥쪽에 둡니다</text>
+
+  <!-- app -->
+  <rect x="40" y="130" width="480" height="150" fill="#EAF3FC" stroke="#111111" stroke-width="2"/>
+  <rect x="40" y="130" width="10" height="150" fill="#006ECD"/>
+  <text x="70" y="170" font-size="22" font-weight="700" fill="#111111">app</text>
+  <text x="70" y="204" font-size="16" fill="#111111">화면(Compose) · ViewModel</text>
+  <text x="70" y="230" font-size="16" fill="#111111">결제창(PortOne) · 암호화 저장 등 플랫폼 구현</text>
+  <text x="70" y="258" font-size="14" fill="#6B6B6B">Android 의존</text>
+
+  <!-- data -->
+  <rect x="40" y="340" width="480" height="150" fill="#FFF3E0" stroke="#111111" stroke-width="2"/>
+  <rect x="40" y="340" width="10" height="150" fill="#FF9700"/>
+  <text x="70" y="380" font-size="22" font-weight="700" fill="#111111">data</text>
+  <text x="70" y="414" font-size="16" fill="#111111">서버 통신(OkHttp) · 세션·토큰 갱신</text>
+  <text x="70" y="440" font-size="16" fill="#111111">결제 진행 코디네이터 · 메뉴 캐시</text>
+  <text x="70" y="468" font-size="14" fill="#6B6B6B">Android 의존 없음</text>
+
+  <!-- domain -->
+  <rect x="40" y="550" width="480" height="150" fill="#EE151E" stroke="#111111" stroke-width="2"/>
+  <text x="70" y="590" font-size="22" font-weight="700" fill="#FFFFFF">domain</text>
+  <text x="70" y="624" font-size="16" fill="#FFFFFF">주문 규칙 · 결제 상태 머신 · 입력 검증</text>
+  <text x="70" y="650" font-size="16" fill="#FFFFFF">단위 테스트 680개로 동작을 고정</text>
+  <text x="70" y="678" font-size="14" fill="#FFFFFF">순수 Kotlin · Android·네트워크 의존 없음</text>
+
+  <!-- dependency arrows -->
+  <line x1="280" y1="280" x2="280" y2="336" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="280" y1="490" x2="280" y2="546" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <text x="296" y="314" font-size="13" fill="#6B6B6B">의존 방향</text>
+  <text x="296" y="524" font-size="13" fill="#6B6B6B">의존 방향</text>
+
+  <!-- server side -->
+  <text x="560" y="330" font-size="14" fill="#6B6B6B">빌드 설정으로 전환</text>
+  <rect x="560" y="344" width="200" height="64" fill="#FFFFFF" stroke="#111111" stroke-width="2"/>
+  <text x="660" y="372" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">실서버</text>
+  <text x="660" y="394" font-size="13" text-anchor="middle" fill="#6B6B6B">REST API</text>
+  <rect x="560" y="424" width="200" height="64" fill="#FFFFFF" stroke="#111111" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="660" y="452" font-size="16" font-weight="700" text-anchor="middle" fill="#111111">가짜 서버</text>
+  <text x="660" y="474" font-size="13" text-anchor="middle" fill="#6B6B6B">서버 준비 전 개발용</text>
+  <line x1="520" y1="376" x2="556" y2="376" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="520" y1="456" x2="556" y2="456" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+
+  <text x="560" y="540" font-size="14" fill="#6B6B6B">릴리스 빌드는 가짜 서버를</text>
+  <text x="560" y="562" font-size="14" fill="#6B6B6B">쓰지 못하도록 막아 둠</text>
+</svg>

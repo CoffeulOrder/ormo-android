@@ -75,12 +75,17 @@ object LogoMotion {
  * 크기는 디자인 그대로 170×72dp (워드마크 왼쪽 44.59, 컵 왼쪽 1.9 …).
  */
 @Composable
-fun OrmoLogo(modifier: Modifier = Modifier, state: LogoMotionState = LogoMotion.FINAL) {
+fun OrmoLogo(
+    modifier: Modifier = Modifier,
+    state: LogoMotionState = LogoMotion.FINAL,
+    /** 로고 전체를 한 색으로 칠한다 (내 정보 아래 회색 로고). 비우면 원래 색 */
+    tint: androidx.compose.ui.graphics.Color? = null,
+) {
     Box(modifier.size(LOGO_WIDTH, LOGO_HEIGHT)) {
-        LogoLayer(R.drawable.ormo_logo_wordmark, 44.59f, 21.03f, 124.249f, 49.8105f, state.wordmark, tint = com.ormo.customer.ui.theme.Ormo.colors.logoInk) // 글자: 라이트 검정 · 다크 흰색
-        LogoLayer(R.drawable.ormo_logo_cup, 1.89f, 23.10f, 52.9789f, 46.8309f, state.cup)
-        LogoLayer(R.drawable.ormo_logo_steam_l, 20.33f, 8.32f, 10.862f, 14.5218f, state.steamLeft)
-        LogoLayer(R.drawable.ormo_logo_steam_r, 32.31f, 2.02f, 14.2322f, 19.8977f, state.steamRight)
+        LogoLayer(R.drawable.ormo_logo_wordmark, 44.59f, 21.03f, 124.249f, 49.8105f, state.wordmark, tint = tint ?: com.ormo.customer.ui.theme.Ormo.colors.logoInk) // 글자: 라이트 검정 · 다크 흰색
+        LogoLayer(R.drawable.ormo_logo_cup, 1.89f, 23.10f, 52.9789f, 46.8309f, state.cup, tint = tint)
+        LogoLayer(R.drawable.ormo_logo_steam_l, 20.33f, 8.32f, 10.862f, 14.5218f, state.steamLeft, tint = tint)
+        LogoLayer(R.drawable.ormo_logo_steam_r, 32.31f, 2.02f, 14.2322f, 19.8977f, state.steamRight, tint = tint)
     }
 }
 

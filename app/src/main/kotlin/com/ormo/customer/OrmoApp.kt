@@ -9,5 +9,6 @@ class OrmoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        container.push.start()
     }
 }

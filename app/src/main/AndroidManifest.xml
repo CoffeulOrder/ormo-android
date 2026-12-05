@@ -22,6 +22,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- 주문 푸시(FCM). Firebase 설정(ormo.fcm.*)이 없으면 호출되지 않는다 -->
+        <service
+            android:name=".push.OrmoMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="order_status" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_ormo" />
         <!-- 포트원 결제창(SDK 화면)은 AppCompat 화면이라 AppCompat 테마가 필요하다 -->
         <activity
             android:name="io.portone.sdk.android.payment.PaymentActivity"

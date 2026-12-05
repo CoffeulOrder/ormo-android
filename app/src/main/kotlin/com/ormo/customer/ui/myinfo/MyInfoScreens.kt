@@ -11,9 +11,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import com.ormo.customer.ui.auth.LOGO_HEIGHT
+import com.ormo.customer.ui.auth.LOGO_WIDTH
+import com.ormo.customer.ui.auth.OrmoLogo
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -186,6 +196,7 @@ fun MyInfoScreen(
                 }
                 if (onCatalog != null) MyInfoItem("컴포넌트 카탈로그 (개발용)", muted = true, onClick = onCatalog)
             }
+            BusinessInfoFooter()
         }
     }
 
@@ -212,6 +223,31 @@ fun MyInfoScreen(
     }
 }
 
+/** 내 정보 맨 아래 사업자 정보 (iOS 와 같은 내용: 로고 · 상호 · 사업자등록번호·통신판매업 신고번호 · 대표 · 주소 · 저작권) */
+@Composable
+private fun BusinessInfoFooter() {
+    val c = Ormo.colors
+    val style = OrmoType.bodySmRegular
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = Space.s24).padding(top = Space.s40, bottom = Space.s40).navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(Space.s4),
+    ) {
+        // 로고(170×72)를 회색으로, 3/4 크기로 줄여 보여준다
+        Box(Modifier.size(128.dp, 54.dp).semantics { contentDescription = "ORMO" }) {
+            Box(Modifier.requiredSize(LOGO_WIDTH, LOGO_HEIGHT).graphicsLayer { scaleX = 0.75f; scaleY = 0.75f; transformOrigin = TransformOrigin(0f, 0f) }) {
+                OrmoLogo(tint = c.iconTertiary)
+            }
+        }
+        Spacer(Modifier.height(Space.s16))
+        Text("ORSO", style = style, color = c.textTertiary)
+        Text("사업자등록번호 423-13-02948 · 통신판매업 신고번호 제2026-서울마포-3093호", style = style, color = c.textTertiary)
+        Text("대표 고성민 · 대표번호 010-3065-0553", style = style, color = c.textTertiary)
+        Text("서울특별시 마포구 독막로 221-35(신수동)", style = style, color = c.textTertiary)
+        Spacer(Modifier.height(Space.s8))
+        Text("© 2026 ORSO All rights reserved.", style = style, color = c.textTertiary)
+    }
+}
+
 @Composable
 private fun MyInfoItem(label: String, onClick: () -> Unit, description: String? = null, muted: Boolean = false) {
     val c = Ormo.colors
@@ -231,16 +267,12 @@ private fun MyInfoItem(label: String, onClick: () -> Unit, description: String? 
 
 /** 약관 및 정책 (디자인 5.1.3): 서비스 이용약관 / 개인정보 처리방침 — 개인정보 처리방침은 앱 안에서 항상 열 수 있어야 한다 (앱스토어 심사). */
 @Composable
-fun LegalListScreen(onBack: () -> Unit) {
+fun LegalListScreen(onBack: () -> Unit, onOpen: (LegalPage) -> Unit) {
     val c = Ormo.colors
-    var open by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(c.bgDefault)) {
         OrmoTopNav(title = "약관 및 정책", onBack = onBack)
-        MyInfoItem("서비스 이용약관", onClick = { open = "서비스 이용약관" })
-        MyInfoItem("개인정보 처리방침", onClick = { open = "개인정보 처리방침" })
+        LegalPage.entries.forEach { page -> MyInfoItem(page.title, onClick = { onOpen(page) }) }
     }
-    // TODO(spec 5.1.3): 약관 전문은 운영 중인 웹 페이지 주소로 받아 앱 안에서 연다 — 주소 확정 전이라 안내만 띄운다 (0.2.5 와 같은 처리)
-    open?.let { OrmoDialog(title = it, body = "약관 전문 페이지는 준비 중이에요", confirmLabel = "확인", onConfirm = { open = null }) }
 }
 
 // ───────────── 5.2.1 비밀번호 바꾸기 ─────────────

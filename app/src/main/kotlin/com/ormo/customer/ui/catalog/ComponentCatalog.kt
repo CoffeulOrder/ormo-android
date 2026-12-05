@@ -88,6 +88,7 @@ fun ComponentCatalog(modifier: Modifier = Modifier) {
                 item { Section("뱃지 · 체크 · 스위치 · 구분선") { Misc() } }
                 item { Section("그림자 · 스켈레톤") { ShadowsAndSkeleton() } }
                 item { Section("상단 내비게이션") { Navs() } }
+                item { Section("푸시 알림 미리보기") { PushPreview() } }
                 item {
                     Section("다이얼로그 · 시트 · 스낵바") {
                         Column(verticalArrangement = Arrangement.spacedBy(Space.s8)) {
@@ -275,6 +276,45 @@ private fun Navs() {
         OrmoTopNav(title = "Center + 뒤로가기", onBack = {}, applyStatusBarInset = false)
         OrmoTopNav(title = "Left", layout = NavLayout.Left, onBack = {}, applyStatusBarInset = false)
         OrmoTopNav(title = "주문 내역", layout = NavLayout.Large, applyStatusBarInset = false)
+    }
+}
+
+/** 서버 푸시가 오면 이렇게 보인다 — 서버 없이 같은 문구·알림으로 띄워 본다 (디버그 전용 화면) */
+@Composable
+private fun PushPreview() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    fun send(data: Map<String, String>) {
+        val needsPermission = android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (needsPermission) {
+            permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+        val message = com.ormo.domain.orders.PushRules.parse(data) ?: return
+        val shown = com.ormo.customer.push.PushNotifier.show(context, message)
+        if (!shown) android.widget.Toast.makeText(context, "휴대폰 설정에서 알림이 꺼져 있어요", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.s8)) {
+        OrmoButton(
+            "음료 준비", { send(mapOf("type" to "READY", "orderId" to "preview-1", "storeName" to "범석관 카페", "pickupNumber" to "12", "deadline" to "13:30")) },
+            Modifier.fillMaxWidth(), ButtonKind.WeakBrand,
+        )
+        OrmoButton(
+            "매장 거절", { send(mapOf("type" to "REJECTED", "orderId" to "preview-2")) },
+            Modifier.fillMaxWidth(), ButtonKind.WeakNeutral,
+        )
+        OrmoButton(
+            "매장 취소", { send(mapOf("type" to "CANCELED_BY_STORE", "orderId" to "preview-3", "reason" to "재료가 소진되어 주문을 받을 수 없어요")) },
+            Modifier.fillMaxWidth(), ButtonKind.WeakNeutral,
+        )
+        OrmoButton(
+            "환불 완료", { send(mapOf("type" to "REFUNDED", "orderId" to "preview-4", "amount" to "7500")) },
+            Modifier.fillMaxWidth(), ButtonKind.WeakNeutral,
+        )
     }
 }
 

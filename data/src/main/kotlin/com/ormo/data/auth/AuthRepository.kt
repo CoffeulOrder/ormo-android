@@ -106,7 +106,15 @@ class AuthRepository(
 
     // ---- 시작 시 복구 ----
 
-    suspend fun restore() {
+    /** 복구는 한 번에 하나만: 리프레시 토큰은 쓰면 바뀌므로, 두 곳(화면 시작·푸시)이 동시에 쓰면 한쪽이 거절당한다 */
+    private val restoreLock = Mutex()
+
+    suspend fun restore() = restoreLock.withLock { restoreLocked() }
+
+    /** 화면 없이 깨어난 경우(푸시): 아직 복구 전이면 복구하고, 이미 끝났거나 다른 곳이 끝낸 뒤면 아무것도 하지 않는다 */
+    suspend fun restoreIfPending() = restoreLock.withLock { if (_status.value == AuthStatus.RESTORING) restoreLocked() }
+
+    private suspend fun restoreLocked() {
         _status.value = AuthStatus.RESTORING
         val saved = try {
             store.load()

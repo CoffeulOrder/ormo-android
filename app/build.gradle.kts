@@ -29,6 +29,31 @@ android {
         buildConfigField("boolean", "USE_FAKE_AUTH", (!realAuth).toString())
         buildConfigField("boolean", "USE_FAKE_BACKEND", (!realBackend).toString())
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+
+        // ---- 푸시 알림(FCM) ----
+        // Firebase 콘솔의 안드로이드 앱 설정 값. app/google-services.json 에서 읽는다 (Google Services 플러그인은 쓰지 않는다).
+        // 파일이 없으면 푸시는 꺼진 채로 앱이 그대로 동작한다. gradle 속성(ormo.fcm.appId/apiKey/projectId/senderId)이 있으면 그 값이 우선.
+        val googleServices = file("google-services.json").takeIf { it.exists() }?.let {
+            @Suppress("UNCHECKED_CAST")
+            groovy.json.JsonSlurper().parse(it) as Map<String, Any?>
+        }
+        @Suppress("UNCHECKED_CAST")
+        val gsProject = googleServices?.get("project_info") as? Map<String, Any?>
+        @Suppress("UNCHECKED_CAST")
+        val gsClient = (googleServices?.get("client") as? List<Map<String, Any?>>)?.firstOrNull {
+            ((it["client_info"] as? Map<String, Any?>)?.get("android_client_info") as? Map<String, Any?>)?.get("package_name") == "com.ormo.customer"
+        }
+        val fileValues = mapOf(
+            "appId" to ((gsClient?.get("client_info") as? Map<String, Any?>)?.get("mobilesdk_app_id") as? String),
+            "apiKey" to (((gsClient?.get("api_key") as? List<Map<String, Any?>>)?.firstOrNull())?.get("current_key") as? String),
+            "projectId" to (gsProject?.get("project_id") as? String),
+            "senderId" to (gsProject?.get("project_number") as? String),
+        )
+        fun fcm(name: String) = "\"${((project.findProperty("ormo.fcm.$name") as String?) ?: fileValues[name]).orEmpty()}\""
+        buildConfigField("String", "FCM_APP_ID", fcm("appId"))
+        buildConfigField("String", "FCM_API_KEY", fcm("apiKey"))
+        buildConfigField("String", "FCM_PROJECT_ID", fcm("projectId"))
+        buildConfigField("String", "FCM_SENDER_ID", fcm("senderId"))
     }
 
     buildTypes {
@@ -74,6 +99,9 @@ dependencies {
     // 결제창: 포트원 V2 안드로이드 SDK (github.com/portone-io/android-sdk)
     implementation("com.github.portone-io:android-sdk:0.2.3")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // 푸시 알림: FCM 수신만 쓴다 (분석 등 다른 Firebase 기능은 넣지 않는다)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 

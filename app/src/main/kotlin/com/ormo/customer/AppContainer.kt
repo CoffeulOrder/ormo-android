@@ -154,14 +154,33 @@ class AppContainer(context: Context) {
                 stores.forget(k)
                 notificationPrompts.clear(k)
                 paymentMethods.clear(k)
+                notificationPrefs.clear(k)
             }
         },
     )
 
     // ---- 내 정보·알림 설정 (M6) ----
     // 알림 설정 API 가 없어 가짜 서버(메모리)를 쓴다. OS 알림 권한은 화면이 보일 때마다 다시 확인해 넣는다.
-    val notificationSettings = com.ormo.data.profile.NotificationSettingsRepository(com.ormo.customer.fake.FakeNotificationSettingsApi())
+    // 서버에 설정 API 가 없어 기기에 저장한다 (계정별). 푸시는 앱이 꺼진 채 와도 이 값을 읽는다.
+    val notificationPrefs = com.ormo.customer.session.PrefsNotificationSettings(context) { accountKey }
+    val notificationSettings = com.ormo.data.profile.NotificationSettingsRepository(notificationPrefs)
     val locationPreference = com.ormo.customer.session.PrefsLocationPreference(context)
+
+    // ---- 푸시 알림 (4.5.2) ----
+    // 실서버 모드에서만 FCM 토큰을 서버에 등록한다. Firebase 설정(app/google-services.json)이 없으면 아무것도 하지 않는다.
+    val push = com.ormo.customer.push.PushController(
+        context = context,
+        scope = appScope,
+        status = auth.status,
+        api = if (realCatalog) com.ormo.data.push.RemotePushTokenApi(client!!) else null,
+        orders = orders,
+        restoreSession = { auth.restoreIfPending() },
+        orderPushEnabled = { notificationPrefs.current().orderPush },
+        log = httpLog,
+    )
+
+    /** 알림을 눌러 들어온 주문 번호. 로그인된 화면에 도착하면 `AppNav` 가 주문 상세를 열고 비운다 */
+    val pendingOrderLink = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     // ---- 매장·메뉴 (M3) ----
     // BE 가 없어 가짜 데이터를 쓴다 (BuildConfig.USE_FAKE_BACKEND). 메뉴 캐시·최근 검색어는 백업 제외 영역에 둔다.
