@@ -100,6 +100,20 @@ class AuthRepositoryTest {
         assertEquals(0, api.refreshCalls.size)
     }
 
+    @Test fun `푸시로 깨어났을 때 복구는 한 번만 하고 이미 끝났으면 다시 하지 않는다`() = runTest {
+        store.save(PersistedSession("s1", "r1"))
+        val r = repo()
+
+        r.restoreIfPending()
+        runCurrent()
+        assertEquals(AuthStatus.SIGNED_IN, r.status.value)
+        assertEquals(listOf("r1"), api.refreshCalls)
+
+        r.restoreIfPending() // 이미 끝남 → 토큰을 다시 쓰지 않는다
+        runCurrent()
+        assertEquals(listOf("r1"), api.refreshCalls)
+    }
+
     @Test fun `저장된 세션으로 복구하고 회전된 토큰을 저장한다`() = runTest {
         store.save(PersistedSession("s1", "r1"))
         val r = repo()

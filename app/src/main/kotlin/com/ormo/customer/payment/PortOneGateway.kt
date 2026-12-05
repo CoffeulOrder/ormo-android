@@ -90,9 +90,10 @@ class PortOneGateway(
 
     private fun paymentRequest(checkout: PgCheckout, request: PgRequest): PaymentRequest {
         val easyPay = when (request.method.id) {
-            "toss" -> EasyPayProvider.TOSSPAY
             "naver" -> EasyPayProvider.NAVERPAY
             "kakao" -> EasyPayProvider.KAKAOPAY
+            // TODO(PG): KG이니시스 채널의 삼성페이 호출 방식은 포트원 문서에 없다 → 실제 채널에서 확인 필요
+            "samsung" -> EasyPayProvider.SAMSUNGPAY
             else -> null
         }
         val buyer = customer()

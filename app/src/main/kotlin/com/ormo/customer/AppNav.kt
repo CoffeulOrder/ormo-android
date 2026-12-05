@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.ormo.customer.ui.auth.CommonErrorScreen
 import com.ormo.customer.ui.auth.LoginScreen
@@ -67,6 +68,10 @@ private object Routes {
     const val RECEIPT = "receipt/{orderId}"
     const val HISTORY = "orders"
     const val LEGAL = "legal"
+
+    /** 약관·개인정보 웹 페이지. 가입 중(로그인 전)에도 열리므로 [authed] 에 넣지 않는다 */
+    const val LEGAL_WEB = "legal_web/{page}"
+    fun legalWeb(page: com.ormo.customer.ui.myinfo.LegalPage) = "legal_web/${page.key}"
     const val PASSWORD = "change_password"
     const val WITHDRAW = "withdraw"
     const val NOTIF = "notification_settings"
@@ -123,6 +128,20 @@ fun AppNav(container: AppContainer) {
         }
     }
 
+    // 푸시 알림을 눌러 들어왔으면, 로그인된 화면에 도착하는 대로 그 주문 상세를 연다. 로그인이 안 되어 있으면 버린다.
+    val pendingOrder by container.pendingOrderLink.collectAsState()
+    val currentRoute = nav.currentBackStackEntryAsState().value?.destination?.route
+    LaunchedEffect(pendingOrder, status, currentRoute) {
+        val orderId = pendingOrder ?: return@LaunchedEffect
+        when {
+            status == AuthStatus.SIGNED_OUT -> container.pendingOrderLink.value = null
+            status == AuthStatus.SIGNED_IN && currentRoute in Routes.authed -> {
+                container.pendingOrderLink.value = null
+                nav.navigate(Routes.order(orderId)) { launchSingleTop = true }
+            }
+        }
+    }
+
     NavHost(nav, startDestination = Routes.SPLASH) {
         composable(Routes.SPLASH) {
             // 모션이 끝났고 토큰 확인도 끝났을 때 이동. 확인이 늦으면 로고에서 기다린다.
@@ -167,6 +186,7 @@ fun AppNav(container: AppContainer) {
             SignupScreen(
                 vm = vm,
                 onClose = { nav.back() },
+                onOpenLegal = { nav.navigate(Routes.legalWeb(it)) },
                 // 가입 후 바로 로그인된 상태 → (매장 선택은 M3) 지금은 홈 자리로. 자동 로그인이 안 됐으면 로그인 화면으로
                 onFinished = { loggedIn ->
                     container.firstEntryAfterSignup = loggedIn // 가입 직후 첫 진입은 매장 선택에서 뒤로가기를 숨긴다 (1.1.1)
@@ -329,7 +349,11 @@ fun AppNav(container: AppContainer) {
                 onCatalog = if (BuildConfig.DEBUG) ({ nav.navigate(Routes.CATALOG) }) else null,
             )
         }
-        composable(Routes.LEGAL) { com.ormo.customer.ui.myinfo.LegalListScreen(onBack = { nav.back() }) }
+        composable(Routes.LEGAL) { com.ormo.customer.ui.myinfo.LegalListScreen(onBack = { nav.back() }, onOpen = { nav.navigate(Routes.legalWeb(it)) }) }
+        composable(Routes.LEGAL_WEB, arguments = listOf(navArgument("page") { type = NavType.StringType })) { entry ->
+            val page = com.ormo.customer.ui.myinfo.LegalPage.fromKey(entry.arguments?.getString("page"))
+            if (page != null) com.ormo.customer.ui.myinfo.LegalWebScreen(page, onBack = { nav.back() })
+        }
         composable(Routes.PASSWORD) {
             val vm: com.ormo.customer.ui.myinfo.ChangePasswordViewModel = viewModel(factory = com.ormo.customer.ui.myinfo.ChangePasswordViewModel.factory(container))
             com.ormo.customer.ui.myinfo.ChangePasswordScreen(vm, onBack = { nav.back() })

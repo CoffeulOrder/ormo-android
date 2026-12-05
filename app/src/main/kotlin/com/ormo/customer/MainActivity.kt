@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         val container = (application as OrmoApp).container
         container.portOne.attach(this) // 결제창 결과를 받을 준비는 화면이 시작되기 전에 해야 한다
+        openOrderFrom(intent)
         setContent {
             OrmoTheme {
                 Box(Modifier.fillMaxSize()) {
@@ -33,5 +34,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** 이미 떠 있는 앱에서 알림을 눌렀을 때 */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        openOrderFrom(intent)
+    }
+
+    /** 푸시 알림을 눌러 들어왔으면 그 주문을 열어 달라고 `AppNav` 에 남긴다 */
+    private fun openOrderFrom(intent: android.content.Intent?) {
+        val orderId = intent?.getStringExtra(com.ormo.customer.push.PushNotifier.EXTRA_ORDER_ID)?.takeIf { it.isNotBlank() } ?: return
+        intent.removeExtra(com.ormo.customer.push.PushNotifier.EXTRA_ORDER_ID) // 화면을 돌려도 다시 열지 않게
+        (application as OrmoApp).container.pendingOrderLink.value = orderId
     }
 }

@@ -5,3 +5,5 @@ build/
 local.properties
 .kotlin/
 .tools/
+# Firebase 앱 설정 — 공개 저장소에 올리지 않는다 (팀원·배포 빌드에는 따로 전달)
+app/google-services.json

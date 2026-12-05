@@ -61,6 +61,7 @@ import com.ormo.domain.auth.NicknameCheckFailure
 fun SignupScreen(
     vm: SignupViewModel,
     onClose: () -> Unit,
+    onOpenLegal: (com.ormo.customer.ui.myinfo.LegalPage) -> Unit,
     onFinished: (loggedIn: Boolean) -> Unit,
     onLoginWithEmail: (email: String?) -> Unit,
 ) {
@@ -124,7 +125,7 @@ fun SignupScreen(
                 onBack = { vm.back() },
                 name = s.name,
             )
-            if (s.step == SignupStep.CONSENT) ConsentSheet(ui, vm)
+            if (s.step == SignupStep.CONSENT) ConsentSheet(ui, vm, onOpenLegal)
         }
         SignupStep.DONE -> DoneStep(name = s.name)
     }
@@ -259,8 +260,7 @@ private fun NameStep(
  * 처음엔 모두 비어 있고 [동의하고 가입하기]가 꺼져 있다. 각 행의 > 는 약관 전문. 시트를 아래로 밀면 닫히고 비밀번호 화면으로 돌아간다.
  */
 @Composable
-private fun ConsentSheet(ui: SignupUi, vm: SignupViewModel) {
-    var legal by remember { mutableStateOf<ConsentId?>(null) }
+private fun ConsentSheet(ui: SignupUi, vm: SignupViewModel, onOpenLegal: (com.ormo.customer.ui.myinfo.LegalPage) -> Unit) {
     OrmoBottomSheet(
         onDismissRequest = vm::dismissConsent,
         title = "서비스 이용을 위해 약관에 동의해주세요",
@@ -277,17 +277,8 @@ private fun ConsentSheet(ui: SignupUi, vm: SignupViewModel) {
     ) {
         TermsRow("전체 동의", ui.consent.allChecked, { vm.toggleAllConsent() }, strong = true)
         com.ormo.customer.ui.components.OrmoDivider()
-        TermsRow("[필수] 서비스 이용약관", ui.consent.isChecked(ConsentId.TERMS), { vm.toggleConsent(ConsentId.TERMS) }, onOpen = { legal = ConsentId.TERMS })
-        TermsRow("[필수] 개인정보 수집·이용", ui.consent.isChecked(ConsentId.PRIVACY), { vm.toggleConsent(ConsentId.PRIVACY) }, onOpen = { legal = ConsentId.PRIVACY })
-    }
-    legal?.let { id ->
-        // TODO(spec 0.2.5): 약관 본문은 운영 중인 웹 페이지 주소로 받아 앱 안에서 열기 — 주소 확정 전이라 안내만 띄운다
-        OrmoDialog(
-            title = if (id == ConsentId.TERMS) "서비스 이용약관" else "개인정보 수집·이용",
-            body = "약관 전문 페이지는 준비 중이에요",
-            confirmLabel = "확인",
-            onConfirm = { legal = null },
-        )
+        TermsRow("[필수] 서비스 이용약관", ui.consent.isChecked(ConsentId.TERMS), { vm.toggleConsent(ConsentId.TERMS) }, onOpen = { onOpenLegal(com.ormo.customer.ui.myinfo.LegalPage.TERMS) })
+        TermsRow("[필수] 개인정보 수집·이용", ui.consent.isChecked(ConsentId.PRIVACY), { vm.toggleConsent(ConsentId.PRIVACY) }, onOpen = { onOpenLegal(com.ormo.customer.ui.myinfo.LegalPage.PRIVACY) })
     }
 }
 

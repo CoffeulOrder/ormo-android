@@ -31,9 +31,9 @@ import kotlinx.coroutines.launch
  */
 val FAKE_PAYMENT_METHODS = listOf(
     PaymentMethod("card", "신용·체크카드"),
-    PaymentMethod("toss", "토스페이"),
     PaymentMethod("naver", "네이버페이"),
     PaymentMethod("kakao", "카카오페이"),
+    PaymentMethod("samsung", "삼성페이"),
 )
 
 /**
@@ -71,7 +71,8 @@ class CheckoutViewModel(
         viewModelScope.launch {
             if (cartHolder.checkout.value.paymentMethod == null) {
                 methods.load(accountKey())?.let { saved ->
-                    cartHolder.update { it.choosePayment(FAKE_PAYMENT_METHODS.firstOrNull { m -> m.id == saved.id } ?: saved) }
+                    // 없어진 수단(토스페이)을 기억하고 있으면 고르지 않은 상태로 둔다 — 목록에 없는 수단으로 결제되지 않게
+                    FAKE_PAYMENT_METHODS.firstOrNull { m -> m.id == saved.id }?.let { method -> cartHolder.update { it.choosePayment(method) } }
                 }
             }
         }

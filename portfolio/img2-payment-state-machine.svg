@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" font-family="Pretendard, 'Noto Sans KR', 'Malgun Gothic', sans-serif">
+  <!-- CJ 로고에서 뽑은 색: 파랑 #006ECD, 주황 #FF9700, 빨강 #EE151E -->
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#111111"/></marker>
+  </defs>
+  <rect width="800" height="800" fill="#FFFFFF"/>
+  <text x="40" y="64" font-size="26" font-weight="700" fill="#111111">결제 상태 머신</text>
+  <text x="40" y="94" font-size="16" fill="#6B6B6B">서버가 확정한 뒤에만 화면을 바꿉니다</text>
+
+  <!-- row 1 -->
+  <rect x="40" y="130" width="200" height="80" fill="#FFFFFF" stroke="#111111" stroke-width="2"/>
+  <text x="140" y="164" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">① 결제하기</text>
+  <text x="140" y="188" font-size="13" text-anchor="middle" fill="#6B6B6B">연타해도 한 번만 시작</text>
+  <rect x="300" y="130" width="200" height="80" fill="#FFFFFF" stroke="#111111" stroke-width="2"/>
+  <text x="400" y="164" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">② 주문 생성</text>
+  <text x="400" y="188" font-size="13" text-anchor="middle" fill="#6B6B6B">같은 주문 = 같은 멱등 키</text>
+  <rect x="560" y="130" width="200" height="80" fill="#FFFFFF" stroke="#111111" stroke-width="2"/>
+  <text x="660" y="164" font-size="17" font-weight="700" text-anchor="middle" fill="#111111">③ 결제창(PG)</text>
+  <text x="660" y="188" font-size="13" text-anchor="middle" fill="#6B6B6B">닫아도 주문은 유지</text>
+  <line x1="240" y1="170" x2="296" y2="170" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="500" y1="170" x2="556" y2="170" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+
+  <!-- server confirm -->
+  <rect x="220" y="300" width="360" height="110" fill="#EAF3FC" stroke="#111111" stroke-width="4"/>
+  <rect x="220" y="300" width="360" height="10" fill="#006ECD"/>
+  <text x="400" y="348" font-size="20" font-weight="700" text-anchor="middle" fill="#111111">④ 서버에 결제 확인</text>
+  <text x="400" y="374" font-size="14" text-anchor="middle" fill="#111111">PG 응답과 관계없이</text>
+  <text x="400" y="394" font-size="14" text-anchor="middle" fill="#111111">서버 값으로 최종 확정</text>
+  <path d="M660 210 V355 H584" fill="none" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <text x="672" y="290" font-size="13" fill="#6B6B6B">돌아옴 / 창 닫음</text>
+  <path d="M216 355 H100 V214" fill="none" stroke="#6B6B6B" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#a)"/>
+  <text x="110" y="262" font-size="13" fill="#6B6B6B">다시 시도하면</text>
+  <text x="110" y="280" font-size="13" fill="#6B6B6B">새 주문 없이</text>
+  <text x="110" y="298" font-size="13" fill="#6B6B6B">같은 주문 조회</text>
+
+  <!-- outcomes -->
+  <path d="M400 410 V470 H122 V536" fill="none" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M400 410 V470 H307 V536" fill="none" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M400 410 V470 H492 V536" fill="none" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+  <path d="M400 410 V470 H677 V536" fill="none" stroke="#111111" stroke-width="2" marker-end="url(#a)"/>
+
+  <rect x="40" y="540" width="165" height="110" fill="#006ECD" stroke="#111111" stroke-width="2"/>
+  <text x="122" y="584" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">성공</text>
+  <text x="122" y="612" font-size="13" text-anchor="middle" fill="#FFFFFF">주문 접수 화면</text>
+  <rect x="225" y="540" width="165" height="110" fill="#FF9700" stroke="#111111" stroke-width="2"/>
+  <text x="307" y="584" font-size="18" font-weight="700" text-anchor="middle" fill="#111111">실패 1~4회</text>
+  <text x="307" y="612" font-size="13" text-anchor="middle" fill="#111111">같은 주문으로 재결제</text>
+  <rect x="410" y="540" width="165" height="110" fill="#EE151E" stroke="#111111" stroke-width="2"/>
+  <text x="492" y="584" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">실패 5회</text>
+  <text x="492" y="612" font-size="13" text-anchor="middle" fill="#FFFFFF">장바구니로 이동</text>
+  <rect x="595" y="540" width="165" height="110" fill="#EE151E" stroke="#111111" stroke-width="2"/>
+  <text x="677" y="584" font-size="18" font-weight="700" text-anchor="middle" fill="#FFFFFF">만료</text>
+  <text x="677" y="612" font-size="13" text-anchor="middle" fill="#FFFFFF">다시 주문하기</text>
+
+  <line x1="40" y1="700" x2="760" y2="700" stroke="#CFCFCF" stroke-width="1"/>
+  <text x="40" y="734" font-size="14" fill="#6B6B6B">결제 도중 앱이 종료되면, 다음 실행 때 저장해 둔 주문을 서버에 다시 확인해 이어갑니다</text>
+</svg>
