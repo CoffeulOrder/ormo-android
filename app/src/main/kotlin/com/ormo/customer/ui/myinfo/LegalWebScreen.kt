@@ -39,10 +39,19 @@ import com.ormo.customer.ui.theme.Ormo
 import com.ormo.customer.ui.theme.OrmoType
 import com.ormo.customer.ui.theme.Space
 
-/** 앱 안에서 여는 약관 웹 페이지 (운영 중인 웹, 앱 전용 주소). [key] 는 화면 이동 때 쓰는 이름 */
-enum class LegalPage(val key: String, val title: String, val url: String) {
+/**
+ * 앱 안에서 여는 약관 웹 페이지 (운영 중인 웹, 앱 전용 주소). [key] 는 화면 이동 때 쓰는 이름.
+ * [listed] 가 false 면 '약관·정책' 목록에는 넣지 않는다.
+ */
+enum class LegalPage(val key: String, val title: String, val url: String, val listed: Boolean = true) {
     TERMS("terms", "서비스 이용약관", "https://ormo.orso.it.kr/terms-inapp"),
     PRIVACY("privacy", "개인정보 처리방침", "https://ormo.orso.it.kr/privacy-policy-inapp"),
+
+    // 별도의 위치 약관 페이지가 없어 개인정보 처리방침 '제7조 (위치정보의 처리)' 위치로 바로 연다
+    LOCATION("location", "위치정보 이용 안내", "https://ormo.orso.it.kr/privacy-policy-inapp#s7", listed = false),
+
+    // 이용약관 '제14조 (고객센터와 분쟁의 해결)' 위치로 바로 연다
+    CONTACT("contact", "고객센터", "https://ormo.orso.it.kr/terms-inapp#s19", listed = false),
     ;
 
     companion object {

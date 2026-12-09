@@ -148,7 +148,7 @@ fun CheckoutScreen(
     LaunchedEffect(payment.prepareError) {
         when (payment.prepareError) {
             PrepareError.NETWORK -> snackbar.show("인터넷 연결을 확인해주세요", SnackbarDurations.PARTIAL_FAILURE)
-            PrepareError.ALL_SOLD_OUT -> snackbar.show("담은 메뉴가 모두 품절이에요", SnackbarDurations.PARTIAL_FAILURE)
+            PrepareError.ALL_SOLD_OUT -> snackbar.show("일부 메뉴가 품절됐어요. 확인해주세요", SnackbarDurations.PARTIAL_FAILURE)
             PrepareError.OTHER -> snackbar.show("잠시 후 다시 시도해주세요", SnackbarDurations.PARTIAL_FAILURE)
             null -> Unit
         }

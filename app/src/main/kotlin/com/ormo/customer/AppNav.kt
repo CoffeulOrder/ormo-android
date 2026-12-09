@@ -179,6 +179,7 @@ fun AppNav(container: AppContainer) {
                 onLoggedIn = { nav.goClearing(Routes.ENTRY, Routes.LOGIN) },
                 onForgotPassword = { nav.navigate(Routes.RESET) },
                 onSignup = { nav.navigate(Routes.SIGNUP) },
+                onOpenLegal = { nav.navigate(Routes.legalWeb(it)) },
             )
         }
         composable(Routes.SIGNUP) {
@@ -238,6 +239,7 @@ fun AppNav(container: AppContainer) {
                 hideBack = hideBack || nav.previousBackStackEntry == null,
                 onBack = { nav.back() },
                 onInfo = { id -> nav.navigate(Routes.storeInfo(id)) },
+                onOpenLegal = { nav.navigate(Routes.legalWeb(it)) },
                 onStoreChosen = { id ->
                     // 메뉴 홈은 매장 선택 위에 쌓지 않는다: 이미 메뉴 홈에서 왔으면 그 홈을 새 매장으로 바꾼다
                     nav.navigate(Routes.menu(id)) { popUpTo(nav.graph.id) { inclusive = false; saveState = false }; launchSingleTop = true }

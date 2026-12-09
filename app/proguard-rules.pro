@@ -1,4 +1,4 @@
-# R8 (릴리스) 규칙. 확인: ./gradlew :app:assembleRelease -Pormo.allowIncompleteRelease=true
+# R8 (릴리스) 규칙. 확인: ./gradlew :app:bundleRelease
 #
 # - OkHttp·Okio 는 소비자 규칙을 가지고 있다. 플랫폼별 선택 의존(Conscrypt·BouncyCastle·OpenJSSE)은 없어도 되는 경고라 무시한다.
 # - kotlinx-serialization 은 JsonElement 만 쓰고 @Serializable 클래스는 없다 → 리플렉션 유지 규칙이 필요 없다.

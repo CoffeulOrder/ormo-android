@@ -150,6 +150,7 @@ fun StoreSelectScreen(
     hideBack: Boolean,
     onBack: () -> Unit,
     onInfo: (storeId: String) -> Unit,
+    onOpenLegal: (com.ormo.customer.ui.myinfo.LegalPage) -> Unit,
     onStoreChosen: (storeId: String) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
@@ -167,8 +168,8 @@ fun StoreSelectScreen(
     val asked by vm.locationPref.asked.collectAsState()
     var osGranted by remember { androidx.compose.runtime.mutableStateOf(com.ormo.customer.session.hasCoarseLocationPermission(context)) }
     var deniedOnce by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var showAsk by remember { androidx.compose.runtime.mutableStateOf(false) }
-    var showTerms by remember { androidx.compose.runtime.mutableStateOf(false) }
+    // 안내 페이지를 보고 돌아와도 시트가 그대로 떠 있어야 해서 저장해 둔다
+    var showAsk by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     // 설정에서 돌아올 때마다 휴대폰 위치 권한을 다시 확인한다
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -238,22 +239,13 @@ fun StoreSelectScreen(
     if (showAsk) {
         LocationAskSheet(
             onDismiss = { showAsk = false; vm.locationPref.markAsked() }, // 한 번 답하면 다시 자동으로 띄우지 않는다
-            onOpenTerms = { showTerms = true },
+            onOpenTerms = { onOpenLegal(com.ormo.customer.ui.myinfo.LegalPage.LOCATION) },
             onAgree = {
                 showAsk = false
                 vm.locationPref.setConsented(true)
                 vm.locationPref.markAsked()
                 if (!osGranted) permissionLauncher.launch(android.Manifest.permission.ACCESS_COARSE_LOCATION)
             },
-        )
-    }
-    if (showTerms) {
-        // TODO(spec 0.2.5 · 1.1.1): 위치기반서비스 이용약관 전문 화면은 주소 확정 전이라 안내만 띄운다
-        com.ormo.customer.ui.components.OrmoDialog(
-            title = "위치기반서비스 이용약관",
-            body = "약관 전문 페이지는 준비 중이에요",
-            confirmLabel = "확인",
-            onConfirm = { showTerms = false },
         )
     }
 }
@@ -286,13 +278,13 @@ private fun LocationCallout(onTurnOn: () -> Unit) {
 }
 
 /**
- * 위치 권한 안내 시트 (Figma 1.1.1 · 0.2.5 약관 시트와 같은 틀): '가까운 매장을 알려드릴게요' + 위치 아이콘 + '[선택] 위치기반서비스 이용약관 동의 >' + [동의하기].
+ * 위치 권한 안내 시트 (Figma 1.1.1 · 0.2.5 약관 시트와 같은 틀): '가까운 매장을 알려드릴게요' + 위치 아이콘 + '[선택] 위치정보 이용 동의 >' + [동의하기].
  * 처음엔 체크하지 않아 [동의하기]가 꺼져 있다. [동의하기]를 누른 뒤에야 휴대폰 위치 권한 창을 띄운다. 바깥을 누르거나 아래로 내리면 닫히고 다시 자동으로 묻지 않는다.
  */
 @Composable
 private fun LocationAskSheet(onDismiss: () -> Unit, onOpenTerms: () -> Unit, onAgree: () -> Unit) {
     val c = Ormo.colors
-    var agreed by remember { androidx.compose.runtime.mutableStateOf(false) }
+    var agreed by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     com.ormo.customer.ui.components.OrmoBottomSheet(
         onDismissRequest = onDismiss,
         title = "가까운 매장을 알려드릴게요",
@@ -304,7 +296,7 @@ private fun LocationAskSheet(onDismiss: () -> Unit, onOpenTerms: () -> Unit, onA
             }
         }
         com.ormo.customer.ui.components.TermsRow(
-            label = "[선택] 위치기반서비스 이용약관 동의",
+            label = "[선택] 위치정보 이용 동의",
             checked = agreed,
             onCheckedChange = { agreed = it },
             onOpen = onOpenTerms,

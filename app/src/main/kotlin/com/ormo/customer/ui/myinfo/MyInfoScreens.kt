@@ -271,7 +271,7 @@ fun LegalListScreen(onBack: () -> Unit, onOpen: (LegalPage) -> Unit) {
     val c = Ormo.colors
     Column(Modifier.fillMaxSize().background(c.bgDefault)) {
         OrmoTopNav(title = "약관 및 정책", onBack = onBack)
-        LegalPage.entries.forEach { page -> MyInfoItem(page.title, onClick = { onOpen(page) }) }
+        LegalPage.entries.filter { it.listed }.forEach { page -> MyInfoItem(page.title, onClick = { onOpen(page) }) }
     }
 }
 

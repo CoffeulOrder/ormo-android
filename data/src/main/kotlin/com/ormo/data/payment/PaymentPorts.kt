@@ -13,7 +13,7 @@ sealed interface PlaceOrderFailure {
     /** 서버가 영업 상태를 다시 확인해 막음 (3.1.2) — 결제창 전에 */
     data class StoreUnavailable(val status: StoreStatus) : PlaceOrderFailure
 
-    /** 담은 메뉴가 모두 품절 (일부 품절은 서버가 빼고 접수한다) */
+    /** 담은 메뉴 중 품절이 있어 서버가 주문을 거절함 (OD002). 서버는 하나만 품절이어도 주문 전체를 거절한다 (품절 목록 `soldOutItems`) */
     data object AllSoldOut : PlaceOrderFailure
 
     data object Other : PlaceOrderFailure

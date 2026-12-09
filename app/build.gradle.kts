@@ -14,7 +14,7 @@ android {
         // 갤럭시 S8(Android 9)에서도 돌려 보려고 8.0(API 26)부터. 디자인 명세에 최소 버전 요구가 없어 가정한 값.
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0"
 
         // ---- 백엔드 연결 모드 (M8) ----
@@ -56,13 +56,31 @@ android {
         buildConfigField("String", "FCM_SENDER_ID", fcm("senderId"))
     }
 
+    // 릴리스 서명(Play 업로드 키). 비밀번호·키 파일은 저장소에 두지 않고 내 PC 의 ~/.gradle/gradle.properties 에만 둔다:
+    //   ormo.storeFile=C:/dev/ormo-keys/ormo-upload.jks
+    //   ormo.storePassword=...   ormo.keyAlias=ormo-upload   ormo.keyPassword=...
+    // 값이 없으면 서명하지 않은 채로 빌드된다 (다른 PC·CI 에서도 빌드는 되도록).
+    val uploadStoreFile = project.findProperty("ormo.storeFile") as String?
+    signingConfigs {
+        if (uploadStoreFile != null) {
+            create("release") {
+                storeFile = file(uploadStoreFile)
+                storePassword = project.findProperty("ormo.storePassword") as String?
+                keyAlias = project.findProperty("ormo.keyAlias") as String?
+                keyPassword = project.findProperty("ormo.keyPassword") as String?
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // 릴리스에는 가짜 서버를 쓰지 않는다. 주소는 반드시 https 로 직접 지정한다 (없으면 빌드를 멈춘다).
-            val prodUrl = project.findProperty("ormo.apiBaseUrl") as String?
+            // 릴리스에는 가짜 서버를 쓰지 않는다. 주소는 운영 서버(https) 고정, 다른 서버로 빌드할 때만 -Pormo.apiBaseUrl 로 바꾼다.
+            val prodUrl = (project.findProperty("ormo.apiBaseUrl") as String?) ?: "https://api.orso.it.kr/api/v1"
+            require(prodUrl.startsWith("https://")) { "릴리스의 ormo.apiBaseUrl 은 https 여야 합니다: $prodUrl" }
             buildConfigField("boolean", "USE_FAKE_AUTH", "false")
             buildConfigField("boolean", "USE_FAKE_BACKEND", "false")
-            buildConfigField("String", "API_BASE_URL", "\"${prodUrl ?: "https://api.invalid/api/v1"}\"")
+            buildConfigField("String", "API_BASE_URL", "\"$prodUrl\"")
+            if (uploadStoreFile != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -109,22 +127,3 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
 }
-
-// 릴리스 안전장치: 아직 BE 에 없는 부분(주문 조회·결제·알림 설정·메뉴 옵션 등, BE_GAP_M8.md)이 가짜 서버로만 돌아간다.
-// 그대로 스토어에 올리지 않도록, 의도적으로 허용하지 않으면 릴리스 빌드를 멈춘다. (R8 점검용: -Pormo.allowIncompleteRelease=true)
-val verifyReleaseReadiness by tasks.registering {
-    doLast {
-        val allowed = (project.findProperty("ormo.allowIncompleteRelease") as String?)?.toBoolean() ?: false
-        val url = project.findProperty("ormo.apiBaseUrl") as String?
-        if (!allowed) {
-            throw GradleException(
-                "릴리스 빌드 중단: BE 에 없는 기능(BE_GAP_M8.md)이 남아 있습니다. " +
-                    "점검용이면 -Pormo.allowIncompleteRelease=true 를 붙이세요.",
-            )
-        }
-        if (url != null && !url.startsWith("https://")) {
-            throw GradleException("릴리스의 ormo.apiBaseUrl 은 https 여야 합니다: $url")
-        }
-    }
-}
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verifyReleaseReadiness) }

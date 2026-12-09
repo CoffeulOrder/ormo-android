@@ -59,6 +59,7 @@ fun LoginScreen(
     onLoggedIn: () -> Unit,
     onForgotPassword: () -> Unit,
     onSignup: () -> Unit,
+    onOpenLegal: (com.ormo.customer.ui.myinfo.LegalPage) -> Unit,
     onTitleLongPress: (() -> Unit)? = null,
 ) {
     val ui by vm.ui.collectAsState()
@@ -217,8 +218,11 @@ fun LoginScreen(
             title = "이용이 제한된 계정이에요",
             body = "궁금한 점은 고객센터로 문의해주세요",
             confirmLabel = "문의하기",
-            // TODO(spec 0.1.3): 문의 채널(카카오톡 채널, 메일) 미정 — 정해지면 여기서 연결. 지금은 닫기만 한다.
-            onConfirm = vm::dismissRestricted,
+            // 이용약관 '제14조 (고객센터)' 의 전화·전자우편을 보여준다
+            onConfirm = {
+                vm.dismissRestricted()
+                onOpenLegal(com.ormo.customer.ui.myinfo.LegalPage.CONTACT)
+            },
             dismissLabel = "닫기",
             onDismiss = vm::dismissRestricted,
         )
