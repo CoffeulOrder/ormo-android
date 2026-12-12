@@ -16,10 +16,18 @@
         android:theme="@style/Theme.Ormo">
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- 소개 사이트·포스터 QR 에서 앱 열기: ormo://open (앱만 열고 다른 화면으로 보내지 않는다) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="ormo" android:host="open" />
             </intent-filter>
         </activity>
         <!-- 주문 푸시(FCM). Firebase 설정(ormo.fcm.*)이 없으면 호출되지 않는다 -->
@@ -36,6 +44,20 @@
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
             android:resource="@drawable/ic_stat_ormo" />
+        <!--
+          오류 모니터링(Sentry): 앱 오류·멈춤(ANR)만 보낸다. DSN·환경은 app/build.gradle.kts 에서 채운다.
+          DSN(ormo.sentry.dsn)이 없으면 시작하지 않는다.
+          사용자 정보·IP 는 보내지 않고(user-info=false), 성능 추적·화면 녹화·스크린샷은 켜지 않는다.
+          값을 바꾸면 개인정보 처리방침의 수집 항목과 맞는지 함께 확인한다.
+        -->
+        <meta-data android:name="io.sentry.auto-init" android:value="${sentryAutoInit}" />
+        <meta-data android:name="io.sentry.dsn" android:value="${sentryDsn}" />
+        <meta-data android:name="io.sentry.environment" android:value="${sentryEnvironment}" />
+        <meta-data android:name="io.sentry.data-collection.user-info" android:value="false" />
+        <meta-data android:name="io.sentry.send-default-pii" android:value="false" />
+        <meta-data android:name="io.sentry.attach-screenshot" android:value="false" />
+        <meta-data android:name="io.sentry.attach-view-hierarchy" android:value="false" />
+        <meta-data android:name="io.sentry.breadcrumbs.user-interaction" android:value="false" />
         <!-- 포트원 결제창(SDK 화면)은 AppCompat 화면이라 AppCompat 테마가 필요하다 -->
         <activity
             android:name="io.portone.sdk.android.payment.PaymentActivity"

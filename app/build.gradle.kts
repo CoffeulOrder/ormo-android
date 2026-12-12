@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("io.sentry.android.gradle")
 }
 
 android {
@@ -14,7 +15,7 @@ android {
         // 갤럭시 S8(Android 9)에서도 돌려 보려고 8.0(API 26)부터. 디자인 명세에 최소 버전 요구가 없어 가정한 값.
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
+        versionCode = 3
         versionName = "0.1.0"
 
         // ---- 백엔드 연결 모드 (M8) ----
@@ -54,6 +55,14 @@ android {
         buildConfigField("String", "FCM_API_KEY", fcm("apiKey"))
         buildConfigField("String", "FCM_PROJECT_ID", fcm("projectId"))
         buildConfigField("String", "FCM_SENDER_ID", fcm("senderId"))
+
+        // ---- 오류 모니터링(Sentry) ----
+        // DSN 은 저장소에 두지 않고 내 PC 의 ~/.gradle/gradle.properties 에만 둔다:  ormo.sentry.dsn=https://...@...ingest.sentry.io/...
+        // 값이 없으면 Sentry 는 아예 시작하지 않는다 (디버그·다른 PC 빌드는 아무것도 보내지 않는다).
+        val sentryDsn = (project.findProperty("ormo.sentry.dsn") as String?).orEmpty().trim()
+        manifestPlaceholders["sentryDsn"] = sentryDsn
+        manifestPlaceholders["sentryAutoInit"] = sentryDsn.isNotEmpty().toString()
+        manifestPlaceholders["sentryEnvironment"] = "debug"
     }
 
     // 릴리스 서명(Play 업로드 키). 비밀번호·키 파일은 저장소에 두지 않고 내 PC 의 ~/.gradle/gradle.properties 에만 둔다:
@@ -81,6 +90,7 @@ android {
             buildConfigField("boolean", "USE_FAKE_BACKEND", "false")
             buildConfigField("String", "API_BASE_URL", "\"$prodUrl\"")
             if (uploadStoreFile != null) signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["sentryEnvironment"] = "production"
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -121,9 +131,29 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
 
+    // 오류 모니터링: 앱 오류·ANR 만 보낸다 (성능 추적·화면 녹화·스크린샷은 쓰지 않는다). 설정은 AndroidManifest.xml
+    implementation("io.sentry:sentry-android:8.68.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation(kotlin("test"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+
+// ---- Sentry Gradle 플러그인: 릴리스 R8 매핑을 올려 오류의 스택 트레이스를 읽을 수 있게 한다 ----
+// 인증 토큰은 환경변수 SENTRY_AUTH_TOKEN 또는 gradle 속성 ormo.sentry.authToken (저장소에 두지 않는다).
+// org/project 는 ormo.sentry.org / ormo.sentry.project. 토큰이 없으면 업로드만 건너뛰고 빌드는 그대로 된다.
+val sentryAuthToken = (project.findProperty("ormo.sentry.authToken") as String?) ?: System.getenv("SENTRY_AUTH_TOKEN")
+sentry {
+    org.set(project.findProperty("ormo.sentry.org") as String?)
+    projectName.set(project.findProperty("ormo.sentry.project") as String?)
+    authToken.set(sentryAuthToken)
+    includeProguardMapping.set(true)
+    autoUploadProguardMapping.set(!sentryAuthToken.isNullOrBlank())
+    // 성능 추적용 자동 계측(OkHttp·Compose·DB·파일)과 SDK 자동 설치는 쓰지 않는다
+    tracingInstrumentation { enabled.set(false) }
+    autoInstallation { enabled.set(false) }
+    includeDependenciesReport.set(false)
+    telemetry.set(false)
 }
