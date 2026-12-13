@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.ormo.customer.AppContainer
 import com.ormo.customer.CartHolder
+import com.ormo.customer.analytics.Analytics
+import com.ormo.customer.analytics.Events
 import com.ormo.customer.fake.FakePaymentServer
 import com.ormo.data.menu.MenuRepository
 import com.ormo.data.payment.PaymentCoordinator
@@ -51,6 +53,7 @@ class CheckoutViewModel(
     private val appScope: CoroutineScope,
     val fakePg: FakePaymentServer,
     private val stores: StoreRepository,
+    private val analytics: Analytics,
 ) : ViewModel() {
     val checkout = cartHolder.checkout
 
@@ -63,6 +66,8 @@ class CheckoutViewModel(
     val messages = _messages.receiveAsFlow()
 
     init {
+        // 장바구니와 주문서가 한 화면이라 들어오면 view_cart, [결제하기]를 누르면 begin_checkout 으로 나눈다
+        cartHolder.checkout.value.cart.lines.takeIf { it.isNotEmpty() }?.let { analytics.log(Events.viewCart(storeId(), it)) }
         viewModelScope.launch {
             val id = storeId() ?: return@launch
             _store.value = (stores.loadStores() as? com.ormo.core.Outcome.Ok)?.value?.all?.firstOrNull { it.id == id }
@@ -102,6 +107,7 @@ class CheckoutViewModel(
     fun choosePayment(m: PaymentMethod) {
         cartHolder.update { it.choosePayment(m) }
         viewModelScope.launch { methods.save(accountKey(), m) }
+        analytics.log(Events.addPaymentInfo(storeId(), cartHolder.checkout.value.cart.lines, m.id))
     }
 
     fun setConsent(v: Boolean) = cartHolder.update { it.setConsent(v) }
@@ -123,6 +129,7 @@ class CheckoutViewModel(
         val draft = s.toDraft() ?: return
         val method = s.paymentMethod ?: return
         if (!s.canPay(payment.value.busy)) return
+        analytics.log(Events.beginCheckout(storeId(), s.cart.lines))
         appScope.launch { payments.pay(draft, method) }
     }
 
@@ -150,7 +157,7 @@ class CheckoutViewModel(
         fun factory(c: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T =
-                CheckoutViewModel({ c.cart.storeId }, c.cart, c.menus, c.payments, c.paymentMethods, { c.accountKey }, c.appScope, c.fakePayments, c.stores) as T
+                CheckoutViewModel({ c.cart.storeId }, c.cart, c.menus, c.payments, c.paymentMethods, { c.accountKey }, c.appScope, c.fakePayments, c.stores, c.analytics) as T
         }
     }
 }

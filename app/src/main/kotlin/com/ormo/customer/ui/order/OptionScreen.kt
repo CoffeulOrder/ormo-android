@@ -101,7 +101,10 @@ class OptionViewModel(
     private val stores: StoreRepository,
     private val cart: CartHolder,
     private val toasts: ToastBus,
+    private val analytics: com.ormo.customer.analytics.Analytics,
 ) : ViewModel() {
+    private var viewLogged = false
+
     private val _ui = MutableStateFlow(OptionUi())
     val ui: StateFlow<OptionUi> = _ui.asStateFlow()
 
@@ -114,7 +117,14 @@ class OptionViewModel(
                 val items = state.payload?.cafes?.firstOrNull { it.id == storeId }?.menus.orEmpty()
                 MenuHomeRules.applySoldOut(items, sold[storeId].orEmpty()).firstOrNull { it.id == menuId }
             }.collect { item ->
-                if (item != null) _ui.update { it.copy(state = it.state?.copy(item = item) ?: OptionScreenState.start(item)) }
+                if (item != null) {
+                    _ui.update { it.copy(state = it.state?.copy(item = item) ?: OptionScreenState.start(item)) }
+                    if (!viewLogged) {
+                        viewLogged = true
+                        val choices = OptionScreenState.start(item).choiceIds.toList()
+                        analytics.log(com.ormo.customer.analytics.Events.viewItem(storeId, com.ormo.domain.rules.CartLine("", item, 1, choices)))
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -155,7 +165,7 @@ class OptionViewModel(
     companion object {
         fun factory(c: AppContainer, storeId: String, menuId: String) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = OptionViewModel(storeId, menuId, c.menus, c.stores, c.cart, c.toasts) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = OptionViewModel(storeId, menuId, c.menus, c.stores, c.cart, c.toasts, c.analytics) as T
         }
     }
 }

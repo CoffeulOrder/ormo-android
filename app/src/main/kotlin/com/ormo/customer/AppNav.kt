@@ -49,6 +49,8 @@ import com.ormo.data.auth.AuthStatus
 import com.ormo.domain.common.CommonError
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.ormo.customer.analytics.Events
 
 private object Routes {
     const val SPLASH = "splash"
@@ -140,6 +142,15 @@ fun AppNav(container: AppContainer) {
                 nav.navigate(Routes.order(orderId)) { launchSingleTop = true }
             }
         }
+    }
+
+    // screen_view: 화면이 바뀔 때 한 번 (화면을 돌려 다시 그려져도 같은 화면은 다시 보내지 않는다)
+    var loggedRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(currentRoute) {
+        val route = currentRoute ?: return@LaunchedEffect
+        if (route == loggedRoute) return@LaunchedEffect
+        loggedRoute = route
+        Events.screenView(route)?.let(container.analytics::log)
     }
 
     NavHost(nav, startDestination = Routes.SPLASH) {

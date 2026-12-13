@@ -1,7 +1,9 @@
 package com.ormo.customer.monitoring
 
 import io.sentry.Breadcrumb
+import io.sentry.SentryBaseEvent
 import io.sentry.SentryEvent
+import io.sentry.protocol.SentryTransaction
 import io.sentry.protocol.User
 
 /**
@@ -36,18 +38,35 @@ object SentryScrubber {
         .replace(ORDER_FIELD, "$1[id]")
 
     fun event(event: SentryEvent): SentryEvent {
-        event.request = null
-        event.user = event.user?.let { old -> User().apply { id = old.id } }
+        common(event)
         event.message?.let { m ->
             m.formatted = m.formatted?.let(::text)
             m.message = m.message?.let(::text)
             m.params = m.params?.map(::text)
         }
         event.exceptions?.forEach { e -> e.value = e.value?.let(::text) }
+        return event
+    }
+
+    /**
+     * 성능 트랜잭션. 이름과 구간 설명은 SDK 가 바꾸지 못하게 해 두었다
+     * → 가려야 할 값이 들어 있으면 고치지 않고 통째로 버린다(null).
+     */
+    fun transaction(transaction: SentryTransaction): SentryTransaction? {
+        val labels = listOfNotNull(transaction.transaction) + transaction.spans.mapNotNull { it.description }
+        if (labels.any { text(it) != it }) return null
+        common(transaction)
+        transaction.spans.forEach { span -> span.data = span.data?.mapValues { value(it.value) } }
+        return transaction
+    }
+
+    /** 오류 이벤트와 성능 트랜잭션에 함께 있는 값 */
+    private fun common(event: SentryBaseEvent) {
+        event.request = null
+        event.user = event.user?.let { old -> User().apply { id = old.id } }
         event.breadcrumbs?.forEach { breadcrumb(it) }
         event.tags?.let { tags -> event.tags = tags.mapValues { text(it.value) } }
         event.extras?.let { extras -> event.extras = extras.mapValues { value(it.value) } }
-        return event
     }
 
     fun breadcrumb(breadcrumb: Breadcrumb): Breadcrumb {

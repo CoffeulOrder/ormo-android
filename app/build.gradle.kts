@@ -131,7 +131,7 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
     implementation("com.google.firebase:firebase-messaging")
 
-    // 오류 모니터링: 앱 오류·ANR 만 보낸다 (성능 추적·화면 녹화·스크린샷은 쓰지 않는다). 설정은 AndroidManifest.xml
+    // 오류·성능 모니터링: 앱 오류·ANR, 앱 시작·화면 로딩 성능을 보낸다 (화면 녹화·스크린샷은 쓰지 않는다). 설정은 AndroidManifest.xml
     implementation("io.sentry:sentry-android:8.68.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
