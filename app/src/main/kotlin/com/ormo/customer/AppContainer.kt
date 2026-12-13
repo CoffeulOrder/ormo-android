@@ -53,7 +53,14 @@ class AppContainer(context: Context) {
     // BE 에 학교 목록 API 가 아직 없어 앱에 넣어 둔 목록을 쓴다 (TODO(BE): GET /schools → RemoteSchoolDirectoryApi)
     val schools: SchoolDirectoryApi = fake?.schools ?: com.ormo.data.auth.BundledSchoolDirectory()
 
-    val cart = CartHolder()
+    // 분석 SDK 는 아직 없다: 디버그에서만 logcat(태그 ORMO_EVENT)에 남기고 릴리스는 아무것도 하지 않는다 (analytics/)
+    val analytics: com.ormo.customer.analytics.Analytics = if (BuildConfig.DEBUG) {
+        com.ormo.customer.analytics.Analytics { android.util.Log.d("ORMO_EVENT", "${it.name} ${it.params}") }
+    } else {
+        com.ormo.customer.analytics.Analytics.NONE
+    }
+
+    val cart = CartHolder(analytics)
     val toasts = ToastBus()
 
     // ---- 주문·결제 (M4) ----
@@ -95,6 +102,14 @@ class AppContainer(context: Context) {
     val notificationPrompts = com.ormo.customer.session.PrefsNotificationPromptStore(context)
 
     init {
+        // 결제 이벤트(purchase·payment_fail·checkout_blocked)는 화면이 아니라 결제 상태를 보고 남긴다
+        appScope.launch {
+            var before = payments.state.value
+            payments.state.collect { after ->
+                com.ormo.customer.analytics.Events.payment(before, after, cart.storeId, cart.cart.value.lines)?.let(analytics::log)
+                before = after
+            }
+        }
         fakePayments.onPaid = { orderId, draft, method ->
             val cafe = menus.state.value.payload?.cafes?.firstOrNull { it.id == cart.storeId }
             val lines = draft.lines.mapNotNull { l ->

@@ -5,9 +5,15 @@ import io.sentry.SentryEvent
 import io.sentry.protocol.Message
 import io.sentry.protocol.Request
 import io.sentry.protocol.SentryException
+import io.sentry.protocol.SentryId
+import io.sentry.protocol.SentrySpan
+import io.sentry.protocol.SentryTransaction
+import io.sentry.protocol.TransactionInfo
+import io.sentry.SpanId
 import io.sentry.protocol.User
 import org.junit.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class SentryScrubberTest {
@@ -75,5 +81,33 @@ class SentryScrubberTest {
         assertEquals(200, crumb.data["code"])
         assertEquals("[email]", out.getTag("who"))
         assertEquals("[[email]]", out.getExtra("list"))
+    }
+
+    private fun transaction(name: String, description: String) = SentryTransaction(
+        name,
+        1.0,
+        2.0,
+        listOf(SentrySpan(1.0, 2.0, SentryId(), SpanId(), null, "activity.load", description, null, "auto", emptyMap(), emptyMap(), mapOf("note" to "a@b.com"))),
+        emptyMap(),
+        TransactionInfo("component"),
+    )
+
+    @Test
+    fun `성능 트랜잭션은 사용자 정보와 구간 값을 정리한다`() {
+        val tx = transaction("MainActivity", "MainActivity.onCreate").apply {
+            user = User().apply { id = "install-id"; email = "a@b.com" }
+        }
+
+        val out = assertNotNull(SentryScrubber.transaction(tx))
+
+        assertEquals("install-id", out.user?.id)
+        assertNull(out.user?.email)
+        assertEquals("[email]", out.spans.single().data?.get("note"))
+    }
+
+    @Test
+    fun `이름이나 구간 설명에 가릴 값이 있는 트랜잭션은 버린다`() {
+        assertNull(SentryScrubber.transaction(transaction("/orders/48213", "MainActivity.onCreate")))
+        assertNull(SentryScrubber.transaction(transaction("MainActivity", "GET https://x.kr/p?token=1")))
     }
 }

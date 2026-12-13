@@ -87,6 +87,7 @@ class StoreSelectViewModel(
     /** 위치 관련 기기 설정 (내 위치 사용 · 약관 동의 · 안내 시트를 보여 줬는가) */
     val locationPref: com.ormo.customer.session.PrefsLocationPreference,
     private val accountKey: () -> String,
+    private val analytics: com.ormo.customer.analytics.Analytics,
 ) : ViewModel() {
     private val _ui = MutableStateFlow(StoreSelectUi())
     val ui: StateFlow<StoreSelectUi> = _ui.asStateFlow()
@@ -122,6 +123,7 @@ class StoreSelectViewModel(
         val id = _ui.value.selected?.id ?: return
         if (_ui.value.conflict != null) cart.clear()
         dismissSheet()
+        analytics.log(com.ormo.customer.analytics.Events.storeSelect(id))
         viewModelScope.launch {
             repo.select(accountKey(), id) // 마지막에 고른 매장을 기억해 다음엔 바로 메뉴로
             _go.send(id)
@@ -133,7 +135,7 @@ class StoreSelectViewModel(
     companion object {
         fun factory(c: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = StoreSelectViewModel(c.stores, c.cart, c.locationPreference) { c.accountKey } as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = StoreSelectViewModel(c.stores, c.cart, c.locationPreference, { c.accountKey }, c.analytics) as T
         }
     }
 }
