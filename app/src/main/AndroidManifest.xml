@@ -46,11 +46,11 @@
             android:resource="@drawable/ic_stat_ormo" />
         <!--
           오류 모니터링(Sentry): 앱 오류·멈춤(ANR)만 보낸다. DSN·환경은 app/build.gradle.kts 에서 채운다.
-          DSN(ormo.sentry.dsn)이 없으면 시작하지 않는다.
+          자동 시작은 끄고, DSN(ormo.sentry.dsn)이 있을 때만 OrmoApp 이 개인정보 필터를 붙여 시작한다(monitoring/).
           사용자 정보·IP 는 보내지 않고(user-info=false), 성능 추적·화면 녹화·스크린샷은 켜지 않는다.
           값을 바꾸면 개인정보 처리방침의 수집 항목과 맞는지 함께 확인한다.
         -->
-        <meta-data android:name="io.sentry.auto-init" android:value="${sentryAutoInit}" />
+        <meta-data android:name="io.sentry.auto-init" android:value="false" />
         <meta-data android:name="io.sentry.dsn" android:value="${sentryDsn}" />
         <meta-data android:name="io.sentry.environment" android:value="${sentryEnvironment}" />
         <meta-data android:name="io.sentry.data-collection.user-info" android:value="false" />

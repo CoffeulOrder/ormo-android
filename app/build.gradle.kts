@@ -61,7 +61,7 @@ android {
         // 값이 없으면 Sentry 는 아예 시작하지 않는다 (디버그·다른 PC 빌드는 아무것도 보내지 않는다).
         val sentryDsn = (project.findProperty("ormo.sentry.dsn") as String?).orEmpty().trim()
         manifestPlaceholders["sentryDsn"] = sentryDsn
-        manifestPlaceholders["sentryAutoInit"] = sentryDsn.isNotEmpty().toString()
+        buildConfigField("boolean", "SENTRY_ENABLED", sentryDsn.isNotEmpty().toString())
         manifestPlaceholders["sentryEnvironment"] = "debug"
     }
 

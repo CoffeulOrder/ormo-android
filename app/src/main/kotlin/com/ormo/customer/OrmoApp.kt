@@ -1,6 +1,7 @@
 package com.ormo.customer
 
 import android.app.Application
+import com.ormo.customer.monitoring.SentryMonitoring
 
 class OrmoApp : Application() {
     lateinit var container: AppContainer
@@ -8,6 +9,7 @@ class OrmoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.SENTRY_ENABLED) SentryMonitoring.start(this) // 가장 먼저: 뒤에서 나는 오류도 잡는다
         container = AppContainer(this)
         container.push.start()
     }
