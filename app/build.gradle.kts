@@ -15,8 +15,8 @@ android {
         // 갤럭시 S8(Android 9)에서도 돌려 보려고 8.0(API 26)부터. 디자인 명세에 최소 버전 요구가 없어 가정한 값.
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.1.1"
 
         // ---- 백엔드 연결 모드 (M8) ----
         // 인증·회원·이메일 인증은 실제 BE(Coffeul/Backend)와 계약이 맞춰져 있다 → 켜면 진짜 서버로 간다.
