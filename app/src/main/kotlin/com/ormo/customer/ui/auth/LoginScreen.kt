@@ -133,6 +133,7 @@ fun LoginScreen(
         onBack = null,
         snackbar = snackbar,
         scrollToEndKey = form.message,
+        keyboardCoversBottom = true,
         bottom = {
             OrmoButton(
                 text = if (lockLabel != null) "$lockLabel 후 로그인" else "로그인",

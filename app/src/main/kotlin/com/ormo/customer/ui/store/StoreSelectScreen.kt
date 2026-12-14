@@ -88,7 +88,11 @@ class StoreSelectViewModel(
     val locationPref: com.ormo.customer.session.PrefsLocationPreference,
     private val accountKey: () -> String,
     private val analytics: com.ormo.customer.analytics.Analytics,
+    private val auth: com.ormo.data.auth.AuthRepository,
 ) : ViewModel() {
+    /** 제목 아래 학교 이름 — 서버 매장 목록에는 학교가 없어 내 프로필(MS-4)에서 가져온다 */
+    val profile = auth.profile
+
     private val _ui = MutableStateFlow(StoreSelectUi())
     val ui: StateFlow<StoreSelectUi> = _ui.asStateFlow()
 
@@ -97,7 +101,10 @@ class StoreSelectViewModel(
     /** 메뉴 홈으로 이동할 매장 id */
     val goToMenu = _go.receiveAsFlow()
 
-    init { load() }
+    init {
+        load()
+        if (auth.profile.value?.schoolName == null) viewModelScope.launch { auth.refreshProfile() }
+    }
 
     /** 목록 불러오기 (처음 / [다시 시도]). 불러오는 동안 스켈레톤. */
     fun load() {
@@ -135,7 +142,7 @@ class StoreSelectViewModel(
     companion object {
         fun factory(c: AppContainer) = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = StoreSelectViewModel(c.stores, c.cart, c.locationPreference, { c.accountKey }, c.analytics) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = StoreSelectViewModel(c.stores, c.cart, c.locationPreference, { c.accountKey }, c.analytics, c.auth) as T
         }
     }
 }
@@ -156,6 +163,7 @@ fun StoreSelectScreen(
     onStoreChosen: (storeId: String) -> Unit,
 ) {
     val ui by vm.ui.collectAsState()
+    val profile by vm.profile.collectAsState()
     val c = Ormo.colors
     val now = rememberNowMs(active = true)
     val nowLocal = remember(now / 30_000) { LocalDateTime.now() }
@@ -205,7 +213,7 @@ fun StoreSelectScreen(
         OrmoTopNav(onBack = if (hideBack) null else onBack)
         Column(Modifier.padding(start = Space.s20, end = Space.s20, top = 20.dp, bottom = 10.dp)) { // Figma: 제목 글자 y=126, 학교 이름 아래 카드까지 26
             Text("어느 카페에서 주문할까요?", style = OrmoType.displayXsSemibold, color = c.textPrimary, modifier = Modifier.semantics { heading() })
-            ui.stores.firstOrNull()?.schoolName?.let { Text(it, style = OrmoType.bodyMdRegular, color = c.textSecondary, modifier = Modifier.padding(top = Space.s4)) }
+            (profile?.schoolName ?: ui.stores.firstOrNull()?.schoolName)?.let { Text(it, style = OrmoType.bodyMdRegular, color = c.textSecondary, modifier = Modifier.padding(top = Space.s4)) }
         }
         Box(Modifier.height(16.dp))
         when {

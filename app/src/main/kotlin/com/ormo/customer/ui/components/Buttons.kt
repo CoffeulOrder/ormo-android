@@ -179,6 +179,8 @@ fun BottomCta(
      * 스크롤 내용은 CTA 자리를 따로 잡지 않고 화면 끝까지 이어지며, 끝에 이 높이만큼 빈 칸을 둬서 마지막 줄이 흐림 아래로 가려지지 않게 한다.
      */
     onHeightChange: ((androidx.compose.ui.unit.Dp) -> Unit)? = null,
+    /** false 면 키보드가 떠도 아래 여백을 그대로 둔다 (키보드 뒤에 남는 CTA 가 움찔하지 않게) */
+    followsKeyboard: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Ormo.colors
@@ -201,7 +203,7 @@ fun BottomCta(
                 .fillMaxWidth()
                 .registerBottomBar() // 하단 토스트가 이 영역 위로 뜨도록 높이를 알린다
                 .background(c.bgDefault)
-                .padding(start = Space.s20, end = Space.s20, bottom = com.ormo.customer.ui.theme.ctaBottomPadding(bottomPadding)),
+                .padding(start = Space.s20, end = Space.s20, bottom = com.ormo.customer.ui.theme.ctaBottomPadding(bottomPadding, followsKeyboard)),
             verticalArrangement = Arrangement.spacedBy(Space.s8),
             content = content,
         )

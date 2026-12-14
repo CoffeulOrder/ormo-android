@@ -17,6 +17,7 @@ import com.ormo.domain.home.MenuHomeRules
 import com.ormo.domain.order.PaymentMethod
 import com.ormo.domain.order.PickupMethod
 import com.ormo.domain.payment.PaymentState
+import com.ormo.domain.orders.PaymentLabels
 import com.ormo.domain.rules.CartLimit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
@@ -32,10 +33,10 @@ import kotlinx.coroutines.launch
  * 결제 수단 후보. **가짜 PG 용 임시 목록** — PG(KG이니시스 + 간편결제, 포트원 v2)가 확정되면 PG 가 주는 수단으로 바뀐다 (3.2.1).
  */
 val FAKE_PAYMENT_METHODS = listOf(
-    PaymentMethod("card", "신용·체크카드"),
-    PaymentMethod("naver", "네이버페이"),
-    PaymentMethod("kakao", "카카오페이"),
-    PaymentMethod("samsung", "삼성페이"),
+    PaymentMethod("card", PaymentLabels.CARD),
+    PaymentMethod("naver", PaymentLabels.NAVER_PAY),
+    PaymentMethod("kakao", PaymentLabels.KAKAO_PAY),
+    PaymentMethod("samsung", PaymentLabels.SAMSUNG_PAY),
 )
 
 /**

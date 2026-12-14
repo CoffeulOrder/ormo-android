@@ -25,6 +25,7 @@ import com.ormo.customer.ui.theme.Ormo
 import com.ormo.customer.ui.theme.OrmoType
 import com.ormo.customer.ui.theme.Space
 import com.ormo.domain.orders.Order
+import com.ormo.domain.orders.PaymentLabels
 import com.ormo.domain.orders.StepState
 import com.ormo.domain.orders.StepView
 import com.ormo.domain.orders.TimeFormat
@@ -120,7 +121,7 @@ fun PaymentInfoBlock(order: Order, modifier: Modifier = Modifier) {
     val c = Ormo.colors
     Column(modifier.fillMaxWidth().padding(horizontal = Space.pageMargin), verticalArrangement = Arrangement.spacedBy(Space.s12)) {
         LabelValueRow("주문 금액", formatWon(order.totalAmount))
-        order.paymentMethod?.let { LabelValueRow("결제 수단", it) }
+        LabelValueRow("결제 수단", order.paymentMethod ?: PaymentLabels.NONE)
         LabelValueRow("결제 일시", TimeFormat.dateDowClock(order.placedAt))
         OrmoDivider()
         Row(Modifier.fillMaxWidth().padding(top = Space.s4), horizontalArrangement = Arrangement.SpaceBetween) {

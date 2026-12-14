@@ -75,6 +75,8 @@ import kotlinx.coroutines.launch
 
 data class DetailUi(
     val order: Order? = null,
+    /** 결제 정보는 주문 조회와 따로 받는다 ([OrderRepository.loadPayment]) */
+    val payment: com.ormo.domain.orders.PaymentReceipt? = null,
     val failed: Boolean = false,
     val confirmCancel: Boolean = false,
     val cancelling: Boolean = false,
@@ -109,7 +111,17 @@ class OrderDetailViewModel(
 
     private var polling: kotlinx.coroutines.Job? = null
 
-    init { startPolling() }
+    init {
+        startPolling()
+        loadPayment()
+    }
+
+    private fun loadPayment() {
+        viewModelScope.launch {
+            val payment = repo.loadPayment(orderId) ?: return@launch
+            _ui.update { it.copy(payment = payment) }
+        }
+    }
 
     private fun startPolling() {
         polling?.cancel()
@@ -123,7 +135,7 @@ class OrderDetailViewModel(
         }
     }
 
-    fun retry() { _ui.update { it.copy(failed = false) }; startPolling() }
+    fun retry() { _ui.update { it.copy(failed = false) }; startPolling(); loadPayment() }
 
     fun askCancel() { _ui.update { if (it.order?.canCancel == true && !it.cancelling) it.copy(confirmCancel = true) else it } }
     fun dismissCancel() { _ui.update { it.copy(confirmCancel = false) } }
@@ -257,7 +269,7 @@ fun OrderDetailScreen(
                         OrmoThickDivider()
                         Spacer(Modifier.height(Space.s12))
                         OrderSectionTitle("결제 정보")
-                        PaymentInfoBlock(order)
+                        PaymentInfoBlock(order.withPayment(ui.payment))
                         Spacer(Modifier.height(Space.s24))
                         if (vm.fake != null) DevPanel(order, vm)
                         Spacer(Modifier.height(ctaHeight))

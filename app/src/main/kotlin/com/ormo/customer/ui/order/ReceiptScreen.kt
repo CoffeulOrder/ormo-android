@@ -37,18 +37,23 @@ import com.ormo.customer.ui.theme.Ormo
 import com.ormo.customer.ui.theme.OrmoType
 import com.ormo.customer.ui.theme.Space
 import com.ormo.domain.orders.Order
+import com.ormo.domain.orders.PaymentLabels
 import com.ormo.domain.orders.TimeFormat
 import com.ormo.domain.rules.OptionRules
 import com.ormo.domain.store.StoreInfoRules
 
 /**
- * 영수증 (디자인 4.3.6 / Figma): 매장, '27번 | 3,000원', 메뉴·단가·수량·금액 표, 주문·할인·결제 금액, 결제 수단·카드 번호·승인 번호·승인 일시, 판매자 정보.
- * 값은 서버가 준 그대로 보여준다 (카드 번호는 서버가 마스킹). 취소 주문은 '취소 영수증'.
+ * 영수증 (디자인 4.3.6 / Figma): 매장, '27번 | 3,000원', 메뉴·단가·수량·금액 표, 주문·할인·결제 금액, 결제 수단·카드 번호·할부·승인 번호·승인 일시, 판매자 정보.
+ * 값은 서버가 준 것을 보여준다 (카드 번호는 서버가 마스킹, 결제 수단 이름은 [PaymentLabels] 로 주문서와 맞춤). 취소 주문은 '취소 영수증'.
  */
 @Composable
 fun ReceiptScreen(container: AppContainer, orderId: String, onClose: () -> Unit) {
     val c = Ormo.colors
-    val order by produceState<Order?>(null, orderId) { value = (container.orders.load(orderId) as? Outcome.Ok)?.value }
+    // 주문과 결제 정보를 모두 받은 뒤에 그린다 (결제 정보를 못 받으면 그 칸만 '-')
+    val order by produceState<Order?>(null, orderId) {
+        val loaded = (container.orders.load(orderId) as? Outcome.Ok)?.value ?: return@produceState
+        value = loaded.withPayment(container.orders.loadPayment(orderId))
+    }
     val seller by produceState<List<com.ormo.domain.store.InfoLine>?>(null, order?.storeId) {
         val id = order?.storeId ?: return@produceState
         value = (container.stores.loadInfo(id) as? Outcome.Ok)?.value?.let { StoreInfoRules.sellerLines(it.seller) }
@@ -103,10 +108,12 @@ fun ReceiptScreen(container: AppContainer, orderId: String, onClose: () -> Unit)
                 }
                 OrmoDivider()
                 Column(Modifier.padding(vertical = Space.s16), verticalArrangement = Arrangement.spacedBy(Space.s4)) {
-                    o.paymentMethod?.let { ReceiptRow("결제 수단", it) }
-                    o.cardMasked?.let { ReceiptRow("카드 번호", it) }
-                    o.approvalNumber?.let { ReceiptRow("승인 번호", it) }
-                    ReceiptRow("승인 일시", TimeFormat.fullDateTime(o.placedAt))
+                    // 간편결제처럼 값이 없는 칸도 자리는 두고 '-' 로 보여준다
+                    ReceiptRow("결제 수단", o.paymentMethod ?: PaymentLabels.NONE)
+                    ReceiptRow("카드 번호", o.cardMasked ?: PaymentLabels.NONE)
+                    ReceiptRow("할부", PaymentLabels.installment(o.installmentMonths))
+                    ReceiptRow("승인 번호", o.approvalNumber ?: PaymentLabels.NONE)
+                    ReceiptRow("승인 일시", TimeFormat.fullDateTime(o.approvedAt ?: o.placedAt))
                 }
                 OrmoDivider()
                 Column(Modifier.padding(top = Space.s16), verticalArrangement = Arrangement.spacedBy(Space.s4)) {

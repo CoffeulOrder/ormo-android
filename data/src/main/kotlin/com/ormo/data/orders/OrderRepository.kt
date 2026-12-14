@@ -9,6 +9,7 @@ import com.ormo.domain.orders.HistoryState
 import com.ormo.domain.orders.Order
 import com.ormo.domain.orders.OrderDetailRules
 import com.ormo.domain.orders.OrderHistoryRules
+import com.ormo.domain.orders.PaymentReceipt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -33,6 +34,9 @@ interface MyOrdersApi {
     suspend fun fetchHistoryPage(cursor: String?, limit: Int): OrderPage
     suspend fun cancel(orderId: String): Order
     suspend fun cancel(order: Order): Order = cancel(order.id)
+
+    /** 승인된 결제 정보. 주문 조회가 결제 정보를 함께 주는 구현(Fake)은 null */
+    suspend fun fetchPayment(orderId: String): PaymentReceipt? = null
 }
 
 enum class LoadFailure { NETWORK, OTHER }
@@ -110,6 +114,16 @@ class OrderRepository(
             }
             delay(interval)
         }
+    }
+
+    // ---- 결제 정보 ----
+    /** 주문 상세·영수증의 결제 정보. 받지 못하면 null — 화면은 '-' 로 두고 나머지를 보여준다 */
+    suspend fun loadPayment(orderId: String): PaymentReceipt? = try {
+        api.fetchPayment(orderId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
     }
 
     // ---- 취소 ----
