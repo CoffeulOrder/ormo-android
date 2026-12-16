@@ -45,8 +45,8 @@ fun bottomInset(): Dp {
  * 키보드가 올라와 있으면 시스템 바가 가려지므로 Figma 값 그대로.
  */
 @Composable
-fun ctaBottomPadding(figma: Dp): Dp {
-    if (WindowInsets.ime.getBottom(LocalDensity.current) > 0) return figma
+fun ctaBottomPadding(figma: Dp, followsKeyboard: Boolean = true): Dp {
+    if (followsKeyboard && WindowInsets.ime.getBottom(LocalDensity.current) > 0) return figma
     return maxOf(figma, WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + DesignInsets.CtaGap)
 }
 

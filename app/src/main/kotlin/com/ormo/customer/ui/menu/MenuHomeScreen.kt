@@ -49,10 +49,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -83,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ormo.core.Outcome
 import com.ormo.core.formatWon
 import com.ormo.customer.AppContainer
@@ -110,7 +109,6 @@ import com.ormo.data.menu.MenuRepository
 import com.ormo.data.menu.MenuStatus
 import com.ormo.data.menu.SyncReason
 import com.ormo.data.store.StoreRepository
-import com.ormo.domain.common.CommonErrorRules
 import com.ormo.domain.home.MenuHomeRules
 import com.ormo.domain.model.MenuItem
 import com.ormo.domain.order.OptionScreenState
@@ -133,7 +131,6 @@ private const val CART_SLIDE_MS = 400
 
 data class MenuHomeUi(
     val store: Store? = null,
-    val refreshing: Boolean = false,
 )
 
 class MenuHomeViewModel(
@@ -174,9 +171,6 @@ class MenuHomeViewModel(
 
     val cart = cartHolder.cart
 
-    private val _messages = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.BUFFERED)
-    val messages = _messages.receiveAsFlow()
-
     init {
         // 진행 중이던 주문이 목록에서 빠지면 끝난 이유를 알려 준다
         viewModelScope.launch {
@@ -194,29 +188,19 @@ class MenuHomeViewModel(
                 kotlinx.coroutines.delay(if (orders.active.value.isNotEmpty()) 5_000 else 20_000)
             }
         }
+    }
+
+    /** 화면이 보일 때마다(첫 진입, 다른 화면·다른 앱에서 돌아옴): 영업 상태 + 메뉴 버전 + 품절을 다시 받는다. 실패하면 갖고 있던 값 유지. */
+    fun refreshStatus() {
         viewModelScope.launch {
             loadStore()
-            menus.sync(SyncReason.SCREEN) // 화면 진입 때 버전 체크 (30초 안에 다시 들어오면 생략)
-            menus.refreshSoldOut(storeId) // 품절이 풀리면 다음 진입 또는 당겨서 새로고침 때 반영
+            menus.sync(SyncReason.SCREEN) // 버전 체크 (30초 안에 다시 들어오면 생략)
+            menus.refreshSoldOut(storeId)
         }
     }
 
     private suspend fun loadStore() {
         (stores.loadStores() as? Outcome.Ok)?.let { r -> _ui.update { it.copy(store = r.value.all.firstOrNull { s -> s.id == storeId }) } }
-    }
-
-    /** 당겨서 새로고침: 메뉴 강제 갱신 + 품절 + 영업 상태. 실패하면 전체 화면 대신 스낵바 (6.1.1 일부만 실패). */
-    fun refresh() {
-        if (_ui.value.refreshing) return
-        _ui.update { it.copy(refreshing = true) }
-        viewModelScope.launch {
-            val before = menus.syncFailures.value
-            menus.sync(SyncReason.SCREEN, force = true)
-            menus.refreshSoldOut(storeId)
-            loadStore()
-            if (menus.syncFailures.value > before) _messages.send(CommonErrorRules.PARTIAL_FAILURE_SNACKBAR)
-            _ui.update { it.copy(refreshing = false) }
-        }
     }
 
     fun retry() { viewModelScope.launch { menus.retry() } }
@@ -244,13 +228,12 @@ class MenuHomeViewModel(
 
 /**
  * 메뉴 홈 (디자인 2.1.1 / 2.1.2): 상단 [매장 이름 ▾](→ 매장 선택), 매장 정보(i), 검색, 내 정보. 카테고리 탭(위 고정, 누르면 스크롤, 스크롤하면 따라감),
- * 메뉴 목록, 하단 장바구니 바. 당겨서 새로고침.
+ * 메뉴 목록, 하단 장바구니 바.
  *
  * 상태: 불러오는 중(스켈레톤, 0.3초 안이면 안 띄움) / 오류(메뉴가 없을 때만 전체 화면) / **주문 불가**(안내 상자 + [다른 매장 보기], 장바구니 바 숨김,
  * 메뉴 줄은 열리지만 담기 꺼짐) / **빈 메뉴**('아직 메뉴가 없어요') / 목록. 보는 동안 영업 상태가 바뀌면 바로 반영.
  * TODO: 최근 주문 탭(주문 이력, M5), 신규·인기 뱃지(서버 데이터)는 아직 없다 — 품절 뱃지만.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MenuHomeScreen(
     vm: MenuHomeViewModel,
@@ -273,7 +256,10 @@ fun MenuHomeScreen(
     val now = rememberNowMs()
     val nowLocal = remember(now / 15_000) { LocalDateTime.now() }
 
-    LaunchedEffect(Unit) { vm.messages.collect { snackbar.show(it, SnackbarDurations.PARTIAL_FAILURE) } }
+    LifecycleResumeEffect(vm) {
+        vm.refreshStatus()
+        onPauseOrDispose {}
+    }
     // 현황 구역에서 주문이 끝나 빠질 때: '27번 음료를 받았어요' / '주문이 취소됐어요'
     LaunchedEffect(Unit) { vm.liveEvents.collect { (text, ms) -> snackbar.show(text, ms) } }
     // 옵션 화면에서 담고 돌아오면 '장바구니에 메뉴를 추가했어요' 2초 (2.2.2)
@@ -416,7 +402,7 @@ fun MenuHomeScreen(
                         if (availability is OrderAvailability.Unavailable) {
                             UnavailableBox(availability.message, onOtherStore = onStoreSelect)
                         }
-                        PullToRefreshBox(isRefreshing = ui.refreshing, onRefresh = vm::refresh, modifier = Modifier.weight(1f)) {
+                        Box(Modifier.weight(1f)) {
                             LazyColumn(Modifier.fillMaxSize().nestedScroll(collapseConnection), state = listState) {
                                 layout.sections.forEachIndexed { sectionIndex, section ->
                                     // 묶음 사이는 굵은 구분선 + 라벨(18 bold). 맨 앞 '최근 주문' 묶음은 탭이 이미 이름을 보여줘 라벨이 없다 (Figma 2.1.1)

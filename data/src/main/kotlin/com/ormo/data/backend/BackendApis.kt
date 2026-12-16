@@ -23,6 +23,7 @@ import com.ormo.domain.model.OrderStatus
 import com.ormo.domain.order.OrderDraft
 import com.ormo.domain.order.PickupMethod
 import com.ormo.domain.orders.Order
+import com.ormo.domain.orders.PaymentReceipt
 import com.ormo.domain.payment.PaymentStatus
 import com.ormo.domain.payment.PgCheckout
 import com.ormo.domain.payment.PlacedOrder
@@ -54,7 +55,7 @@ class RemoteStoreDirectory(private val client: ApiClient) : StoreDirectory {
  * 메뉴: 앱은 학교 단위 한 번에 받는 구조라, BE 의 매장별 API 를 조합해 [MenuPayload] 를 만든다.
  *  - 매장 목록(MS-5) → 매장마다 카테고리(MS-9) · 메뉴(MS-10, 카테고리별) · 옵션이 있는 메뉴의 상세(MS-11)
  *  - 버전: BE 에 메뉴 버전이 없어 **메뉴 목록의 (id·이름·가격·설명·옵션 유무) 해시**로 대신한다. 품절은 버전에 넣지 않는다(따로 받음).
- *    → 앱이 켜져 있는 동안 옵션 안의 가격·품절 변경은 메뉴 목록이 바뀌거나 당겨서 새로고침할 때까지 반영되지 않는다 (TODO(BE): 메뉴 버전).
+ *    → 앱이 켜져 있는 동안 옵션 안의 가격·품절 변경은 메뉴 목록이 바뀌거나 앱을 다시 켤 때까지 반영되지 않는다 (TODO(BE): 메뉴 버전).
  *  - 앱을 켠 뒤 **첫 버전 확인은 항상 '다름'** 으로 답해 전부 새로 받는다 (저장해 둔 옵션 품절·가격이 계속 남지 않게).
  *  - **한 매장의 데이터 오류는 그 매장만 뺀다** (형태 오류·그 매장 요청의 서버 오류). 네트워크 끊김·로그인 만료는 전체 실패,
  *    모든 매장이 실패해도 전체 실패. 일부가 빠진 결과는 [PARTIAL_VERSION] 이라 다음 확인 때 다시 받는다.
@@ -238,7 +239,7 @@ class RemoteOrderApi(private val client: ApiClient, private val currentStoreId: 
 }
 
 /**
- * 내 주문(MS-17·18·19). 목록 항목의 모양이 문서에서 확인되지 않아(TODO(BE)) **상세와 같은 모양이면 그대로**, 아니면 상세(MS-18)로 다시 받는다.
+ * 내 주문(MS-17·18·19) + 영수증의 결제 정보. 목록 항목의 모양이 문서에서 확인되지 않아(TODO(BE)) **상세와 같은 모양이면 그대로**, 아니면 상세(MS-18)로 다시 받는다.
  * 목록은 페이지 방식 → 커서는 다음 페이지 번호.
  * `filter`: `ACTIVE`(접수 대기~픽업 대기, 홈 현황) · `HISTORY`(완료·취소·거절, 내 주문). 보내지 않으면 `ALL` 인데 만료만 빼고 주므로
  * 결제하지 않은 주문(`PENDING_PAYMENT`, `placedAt` 없음)까지 섞여 온다.
@@ -246,6 +247,9 @@ class RemoteOrderApi(private val client: ApiClient, private val currentStoreId: 
 class RemoteMyOrdersApi(private val client: ApiClient, private val activePageSize: Int = 50) : MyOrdersApi {
 
     override suspend fun fetchOrder(orderId: String): Order = BackendParsers.order(client.get("/orders/$orderId"))
+
+    /** 결제 정보는 주문 상세에 없고 영수증에만 있다. 승인 내역이 없는 주문은 409(PY009) */
+    override suspend fun fetchPayment(orderId: String): PaymentReceipt = BackendParsers.paymentReceipt(client.get("/orders/$orderId/receipt"))
 
     private suspend fun page(page: Int, size: Int, filter: String): Pair<List<Order>, Boolean> {
         val o = client.get("/orders?page=$page&size=$size&filter=$filter") as? JsonObject ?: throw AppError.Schema("orders")

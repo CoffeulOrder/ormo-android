@@ -59,15 +59,26 @@ data class Order(
     val reason: String? = null,
     /** 매장이 확인하지 못해 자동 거절됨 → 문구 '매장이 주문을 확인하지 못했어요' */
     val autoRejected: Boolean = false,
-    /** 결제 정보 (4.3.1 '결제 정보', 4.3.6 영수증): 결제수단 이름, 마스킹된 카드 번호, 승인 번호. 서버가 주는 값 그대로 보여준다. */
+    /** 결제 정보 (4.3.1 '결제 정보', 4.3.6 영수증): 결제수단 이름, 마스킹된 카드 번호, 할부, 승인 번호·일시. 실서버는 [withPayment] 로 채운다. */
     val paymentMethod: String? = null,
     val cardMasked: String? = null,
     val approvalNumber: String? = null,
+    val installmentMonths: Int? = null,
+    val approvedAt: Instant? = null,
     val cancelable: Boolean = true,
     val refundStatus: OrderRefundStatus? = null,
     val acceptedAt: Instant? = null,
 ) {
     val canCancel: Boolean get() = status.isCancelable && cancelable
+
+    /** 영수증 API 의 결제 정보를 합친다. 받지 못했거나([payment] = null) 비어 있는 칸은 갖고 있던 값 그대로 */
+    fun withPayment(payment: PaymentReceipt?): Order = if (payment == null) this else copy(
+        paymentMethod = payment.method ?: paymentMethod,
+        cardMasked = payment.cardMasked ?: cardMasked,
+        installmentMonths = payment.installmentMonths ?: installmentMonths,
+        approvalNumber = payment.approvalNumber ?: approvalNumber,
+        approvedAt = payment.approvedAt ?: approvedAt,
+    )
 
     /** 받을 기한 (4.3.2): 서버 값 우선, 없으면 준비된 시각 + 미수령 기준 */
     val deadline: Instant?

@@ -15,6 +15,8 @@ import com.ormo.domain.orders.CancelActor
 import com.ormo.domain.orders.Order
 import com.ormo.domain.orders.OrderLine
 import com.ormo.domain.orders.OrderRefundStatus
+import com.ormo.domain.orders.PaymentLabels
+import com.ormo.domain.orders.PaymentReceipt
 import com.ormo.domain.payment.PaymentStatus
 import com.ormo.domain.payment.PgCheckout
 import com.ormo.domain.store.DayHours
@@ -244,6 +246,21 @@ internal object BackendParsers {
             // TODO(BE): 취소 주체(고객/매장) 필드가 없어, 거절 사유가 있으면 매장, 아니면 고객 취소로 본다
             canceledBy = if (status == OrderStatus.CANCELED) (if (o["rejectReason"].str() != null) CancelActor.STORE else CancelActor.CUSTOMER) else null,
             reason = o["rejectReasonDetail"].str() ?: o["rejectReason"].str(),
+        )
+    }
+
+    /**
+     * `GET /orders/{id}/receipt` 의 `payment` `{method, methodCode, easyPayProvider, maskedCardNumber, installmentMonths,
+     * approvalNumber, approvedAt}`. 보관한 값이 없는 칸은 null 로 온다.
+     */
+    fun paymentReceipt(raw: JsonElement?): PaymentReceipt {
+        val p = obj(obj(raw, "receipt")["payment"], "receipt.payment")
+        return PaymentReceipt(
+            method = PaymentLabels.method(p["methodCode"].str(), p["easyPayProvider"].str(), p["method"].str()),
+            cardMasked = p["maskedCardNumber"].str(),
+            installmentMonths = p["installmentMonths"].intValue(),
+            approvalNumber = p["approvalNumber"].str(),
+            approvedAt = instant(p["approvedAt"]),
         )
     }
 

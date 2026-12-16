@@ -326,6 +326,37 @@ class BackendApisTest {
         assertEquals(8000, o.totalAmount)
     }
 
+    @Test fun `영수증 결제 정보 - 카드와 간편결제 이름은 주문서와 같고 없는 값은 null`() = runBlocking {
+        val api = RemoteMyOrdersApi(client)
+        routes = { ok("""{"orderId":77,"payment":{"method":"카드 결제","methodCode":"PaymentMethodCard","easyPayProvider":null,"maskedCardNumber":"1234 **** **** 5678","installmentMonths":0,"approvalNumber":"05347128","approvedAt":"2026-11-25T10:00:00+09:00"}}""") }
+        val card = api.fetchPayment("77")
+        assertEquals("/orders/77/receipt", path(seen.single()))
+        assertEquals("신용·체크카드", card.method)
+        assertEquals("1234 **** **** 5678", card.cardMasked)
+        assertEquals(0, card.installmentMonths)
+        assertEquals("05347128", card.approvalNumber)
+        assertEquals(java.time.Instant.parse("2026-11-25T01:00:00Z"), card.approvedAt)
+
+        routes = { ok("""{"orderId":77,"payment":{"method":"카카오페이","methodCode":"PaymentMethodEasyPay","easyPayProvider":"KAKAOPAY","maskedCardNumber":null,"installmentMonths":null,"approvalNumber":null,"approvedAt":"2026-11-25T10:00:00+09:00"}}""") }
+        val kakao = api.fetchPayment("77")
+        assertEquals("카카오페이", kakao.method)
+        assertNull(kakao.cardMasked)
+        assertNull(kakao.installmentMonths)
+        assertNull(kakao.approvalNumber)
+
+        // 서버가 '간편결제' 로만 주는 삼성페이도 주문서와 같은 이름으로
+        routes = { ok("""{"orderId":77,"payment":{"method":"간편결제","methodCode":"PaymentMethodEasyPay","easyPayProvider":"SAMSUNGPAY"}}""") }
+        assertEquals("삼성페이", api.fetchPayment("77").method)
+
+        routes = { ok("""{"orderId":77,"payment":{"method":"테스트 결제(청구 없음)","methodCode":"APP_REVIEW","easyPayProvider":null}}""") }
+        assertEquals("테스트 결제(청구 없음)", api.fetchPayment("77").method)
+    }
+
+    @Test fun `영수증 결제 정보 - 승인 내역이 없으면 저장소는 null`() = runBlocking {
+        routes = { err(409, "PY009") }
+        assertNull(com.ormo.data.orders.OrderRepository(RemoteMyOrdersApi(client)).loadPayment("77"))
+    }
+
     @Test fun `주문 상세 - 완료 뒤 환불 성공이면 환불 완료`() = runBlocking {
         routes = { ok(detail.replace(""""status":"ACCEPTED"""", """"status":"COMPLETED"""").replace(""""refundStatus":null""", """"refundStatus":"SUCCEEDED"""")) }
         val o = RemoteMyOrdersApi(client).fetchOrder("77")
