@@ -53,12 +53,8 @@ class AppContainer(context: Context) {
     // BE 에 학교 목록 API 가 아직 없어 앱에 넣어 둔 목록을 쓴다 (TODO(BE): GET /schools → RemoteSchoolDirectoryApi)
     val schools: SchoolDirectoryApi = fake?.schools ?: com.ormo.data.auth.BundledSchoolDirectory()
 
-    // 분석 SDK 는 아직 없다: 디버그에서만 logcat(태그 ORMO_EVENT)에 남기고 릴리스는 아무것도 하지 않는다 (analytics/)
-    val analytics: com.ormo.customer.analytics.Analytics = if (BuildConfig.DEBUG) {
-        com.ormo.customer.analytics.Analytics { android.util.Log.d("ORMO_EVENT", "${it.name} ${it.params}") }
-    } else {
-        com.ormo.customer.analytics.Analytics.NONE
-    }
+    // 분석: 디버그는 logcat(태그 ORMO_EVENT)과 GA4, 릴리스는 아무것도 하지 않는다 (src/debug·src/release 의 AnalyticsSdks)
+    val analytics = com.ormo.customer.analytics.AnalyticsSdks.create(context)
 
     val cart = CartHolder(analytics)
     val toasts = ToastBus()
