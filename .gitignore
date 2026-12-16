@@ -7,3 +7,5 @@ local.properties
 .tools/
 # Firebase 앱 설정 — 공개 저장소에 올리지 않는다 (팀원·배포 빌드에는 따로 전달)
 app/google-services.json
+# 연결 키·토큰 (Sentry 등) — 커밋 금지
+ormo-keys.txt

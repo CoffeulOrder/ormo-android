@@ -44,6 +44,11 @@ class EventsTest {
         assertEquals("purchase", event.name)
         assertEquals(6000, event.params["value"])
         assertEquals(false, event.toString().contains("48213"))
+        // 같은 결제 키면 같은 transaction_id, 키 원문은 나가지 않는다
+        val id = event.params["transaction_id"] as String
+        assertEquals(32, id.length)
+        val again = Events.payment(state(PaymentPhase.Confirming()), state(PaymentPhase.Succeeded), null, emptyList())!!
+        assertEquals(id, again.params["transaction_id"])
         assertNull(Events.payment(state(PaymentPhase.Succeeded), state(PaymentPhase.Succeeded), "s1", emptyList()))
     }
 

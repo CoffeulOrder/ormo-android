@@ -108,7 +108,6 @@ class CheckoutViewModel(
     fun choosePayment(m: PaymentMethod) {
         cartHolder.update { it.choosePayment(m) }
         viewModelScope.launch { methods.save(accountKey(), m) }
-        analytics.log(Events.addPaymentInfo(storeId(), cartHolder.checkout.value.cart.lines, m.id))
     }
 
     fun setConsent(v: Boolean) = cartHolder.update { it.setConsent(v) }
@@ -116,7 +115,12 @@ class CheckoutViewModel(
     /** 수량 바꾸기. 0 이하면 삭제(+ 4초 되돌리기), 20개를 넘기면 한도 안내 (2.3) */
     fun setQty(key: String, qty: Int) {
         val r = cartHolder.checkout.value.setQty(key, qty, System.currentTimeMillis())
+        val before = cartHolder.checkout.value.cart.lines.firstOrNull { it.key == key }?.qty ?: 0
         cartHolder.update { r.state }
+        // 장바구니 안의 + 도 add_to_cart 로 센다 (늘어난 수량만)
+        val line = cartHolder.checkout.value.cart.lines.firstOrNull { it.key == key }
+        val id = storeId()
+        if (line != null && id != null && line.qty > before) analytics.log(Events.addToCart(id, listOf(line.copy(qty = line.qty - before))))
         if (r.limit == CartLimit.QTY_EXCEEDED) viewModelScope.launch { _messages.send("한 번에 20개까지 주문할 수 있어요") }
     }
 
@@ -131,6 +135,8 @@ class CheckoutViewModel(
         val method = s.paymentMethod ?: return
         if (!s.canPay(payment.value.busy)) return
         analytics.log(Events.beginCheckout(storeId(), s.cart.lines))
+        // 지난 결제수단이 자동 선택된 경우도 잡히도록 [결제하기] 때 보낸다
+        analytics.log(Events.addPaymentInfo(storeId(), s.cart.lines, method.id))
         appScope.launch { payments.pay(draft, method) }
     }
 

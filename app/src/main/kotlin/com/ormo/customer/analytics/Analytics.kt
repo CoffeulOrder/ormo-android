@@ -5,14 +5,16 @@ import com.ormo.domain.payment.PaymentState
 import com.ormo.domain.payment.PrepareError
 import com.ormo.domain.rules.CartLine
 import com.ormo.domain.rules.OptionRules
+import java.security.MessageDigest
 
 /**
- * 분석 이벤트(GA4 P0). **분석 SDK 는 아직 넣지 않았다** — 지금은 디버그 빌드의 logcat(태그 ORMO_EVENT)에만 남고,
- * 릴리스는 [NONE] 이라 아무것도 하지 않는다. 정책 승인 뒤 SDK 를 붙이면 [Analytics] 구현만 바꾼다.
+ * 분석 이벤트(GA4 P0). SDK 는 **디버그 빌드에만** 있다(`src/debug` 의 AnalyticsSdks).
+ * 릴리스는 [NONE] 이라 아무것도 하지 않는다. 정책 승인 뒤 릴리스에 SDK 를 넣는다.
  *
  * TODO(02 이벤트 트래킹 명세): 화면 이름·파라미터·보내는 시점은 명세를 받기 전의 가정이다.
  *
- * 이름·이메일·닉네임·픽업 번호·토큰·주문 ID 는 어떤 이벤트에도 넣지 않는다 (그래서 GA4 의 transaction_id 도 없다).
+ * 이름·이메일·닉네임·픽업 번호·토큰·주문 ID 는 어떤 이벤트에도 넣지 않는다.
+ * purchase 의 transaction_id 는 앱이 결제마다 만드는 무작위 키의 해시다 (주문 ID 가 아니다).
  */
 fun interface Analytics {
     fun log(event: AnalyticsEvent)
@@ -62,7 +64,8 @@ object Events {
         return when (phase) {
             PaymentPhase.Succeeded -> {
                 val value = after.order?.amount ?: return null
-                commerce("purchase", storeId, lines).let { it.copy(params = it.params + ("value" to value)) }
+                val id = after.key?.let { mapOf("transaction_id" to hash(it)) }.orEmpty()
+                commerce("purchase", storeId, lines).let { it.copy(params = it.params + ("value" to value) + id) }
             }
             is PaymentPhase.Failed -> failed(storeId, phase.code ?: "unknown")
             PaymentPhase.Exhausted -> failed(storeId, "retry_exhausted")
@@ -71,6 +74,10 @@ object Events {
             else -> null
         }
     }
+
+    /** 같은 결제면 앱을 다시 켜도 같은 값이 되어 GA4 가 중복을 걸러낼 수 있다 */
+    private fun hash(key: String): String =
+        MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
 
     private fun PrepareError.reason() = name.lowercase()
 

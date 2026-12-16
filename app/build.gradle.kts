@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("io.sentry.android.gradle")
 }
+
+// 연결 키: 저장소 맨 위의 ormo-keys.txt(git 제외, "키:값")에 적으면 빌드가 읽는다.
+// gradle 속성(-P 또는 gradle.properties)이 있으면 그 값이 우선. 토큰이 들어 있는 파일이라 커밋하지 않는다.
+val ormoKeys = Properties().apply {
+    val file = rootProject.file("ormo-keys.txt")
+    if (file.exists()) file.reader(Charsets.UTF_8).use { load(it) }
+}
+fun ormoKey(name: String): String? =
+    ((project.findProperty(name) as String?) ?: ormoKeys.getProperty(name))?.trim()?.takeIf { it.isNotEmpty() }
+
+// app/google-services.json 에서 읽은 Firebase 값 (아래 defaultConfig 에서 채우고 debug 빌드 타입에서도 쓴다)
+var firebaseValues: Map<String, String?> = emptyMap()
 
 android {
     namespace = "com.ormo.customer"
@@ -50,6 +64,7 @@ android {
             "projectId" to (gsProject?.get("project_id") as? String),
             "senderId" to (gsProject?.get("project_number") as? String),
         )
+        firebaseValues = fileValues
         fun fcm(name: String) = "\"${((project.findProperty("ormo.fcm.$name") as String?) ?: fileValues[name]).orEmpty()}\""
         buildConfigField("String", "FCM_APP_ID", fcm("appId"))
         buildConfigField("String", "FCM_API_KEY", fcm("apiKey"))
@@ -57,9 +72,9 @@ android {
         buildConfigField("String", "FCM_SENDER_ID", fcm("senderId"))
 
         // ---- 오류 모니터링(Sentry) ----
-        // DSN 은 저장소에 두지 않고 내 PC 의 ~/.gradle/gradle.properties 에만 둔다:  ormo.sentry.dsn=https://...@...ingest.sentry.io/...
+        // DSN 은 저장소에 두지 않고 내 PC 의 ormo-keys.txt 에만 둔다:  ormo.sentry.dsn:https://...@...ingest.sentry.io/...
         // 값이 없으면 Sentry 는 아예 시작하지 않는다 (디버그·다른 PC 빌드는 아무것도 보내지 않는다).
-        val sentryDsn = (project.findProperty("ormo.sentry.dsn") as String?).orEmpty().trim()
+        val sentryDsn = ormoKey("ormo.sentry.dsn").orEmpty()
         manifestPlaceholders["sentryDsn"] = sentryDsn
         buildConfigField("boolean", "SENTRY_ENABLED", sentryDsn.isNotEmpty().toString())
         manifestPlaceholders["sentryEnvironment"] = "debug"
@@ -82,6 +97,17 @@ android {
     }
 
     buildTypes {
+        // ---- 분석(GA4·Clarity): 정책 승인 전이라 디버그 빌드에만 넣는다. 릴리스에는 SDK 자체가 없다 ----
+        debug {
+            // Google Analytics SDK 는 코드로 넘긴 설정이 아니라 문자열 리소스를 읽는다 (Google Services 플러그인 대신 직접 넣는다)
+            mapOf(
+                "google_app_id" to "appId",
+                "google_api_key" to "apiKey",
+                "gcm_defaultSenderId" to "senderId",
+                "project_id" to "projectId",
+            ).forEach { (resource, key) -> firebaseValues[key]?.let { resValue("string", resource, it) } }
+            buildConfigField("String", "CLARITY_PROJECT_ID", "\"${ormoKey("ormo.clarity.projectId").orEmpty()}\"")
+        }
         release {
             // 릴리스에는 가짜 서버를 쓰지 않는다. 주소는 운영 서버(https) 고정, 다른 서버로 빌드할 때만 -Pormo.apiBaseUrl 로 바꾼다.
             val prodUrl = (project.findProperty("ormo.apiBaseUrl") as String?) ?: "https://api.orso.it.kr/api/v1"
@@ -100,6 +126,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        resValues = true
     }
 
     compileOptions {
@@ -134,6 +161,10 @@ dependencies {
     // 오류·성능 모니터링: 앱 오류·ANR, 앱 시작·화면 로딩 성능을 보낸다 (화면 녹화·스크린샷은 쓰지 않는다). 설정은 AndroidManifest.xml
     implementation("io.sentry:sentry-android:8.68.0")
 
+    // 분석: 디버그 빌드 전용 (src/debug, 릴리스는 src/release 의 아무것도 하지 않는 구현)
+    debugImplementation("com.google.firebase:firebase-analytics")
+    debugImplementation("com.microsoft.clarity:clarity:3.11.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation(kotlin("test"))
@@ -142,12 +173,12 @@ dependencies {
 }
 
 // ---- Sentry Gradle 플러그인: 릴리스 R8 매핑을 올려 오류의 스택 트레이스를 읽을 수 있게 한다 ----
-// 인증 토큰은 환경변수 SENTRY_AUTH_TOKEN 또는 gradle 속성 ormo.sentry.authToken (저장소에 두지 않는다).
+// 인증 토큰은 ormo-keys.txt 의 ormo.sentry.authToken 또는 환경변수 SENTRY_AUTH_TOKEN (저장소에 두지 않는다).
 // org/project 는 ormo.sentry.org / ormo.sentry.project. 토큰이 없으면 업로드만 건너뛰고 빌드는 그대로 된다.
-val sentryAuthToken = (project.findProperty("ormo.sentry.authToken") as String?) ?: System.getenv("SENTRY_AUTH_TOKEN")
+val sentryAuthToken = ormoKey("ormo.sentry.authToken") ?: System.getenv("SENTRY_AUTH_TOKEN")
 sentry {
-    org.set(project.findProperty("ormo.sentry.org") as String?)
-    projectName.set(project.findProperty("ormo.sentry.project") as String?)
+    org.set(ormoKey("ormo.sentry.org"))
+    projectName.set(ormoKey("ormo.sentry.project"))
     authToken.set(sentryAuthToken)
     includeProguardMapping.set(true)
     autoUploadProguardMapping.set(!sentryAuthToken.isNullOrBlank())
