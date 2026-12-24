@@ -45,7 +45,8 @@ class RemoteSchoolDirectoryApi(private val client: ApiClient) : SchoolDirectoryA
 
 /**
  * 앱에 넣어 둔 학교 메일 도메인 목록 (BE 에 목록 API 가 생기기 전까지의 임시 방편).
- * 1차 스코프는 을지대학교 성남캠퍼스 하나 (BE 마이그레이션 `V2__seed_eulji_school.sql`: 도메인 `g.eulji.ac.kr`).
+ * 1차 스코프는 을지대학교 성남캠퍼스 하나. 도메인은 학생 `g.eulji.ac.kr`(BE 마이그레이션 `V2__seed_eulji_school.sql`)과
+ * 교직원 `eulji.ac.kr`(`V23__add_eulji_staff_email_domain.sql`)이고, 목록의 첫 번째가 기본 선택이다.
  * 학교를 늘릴 때는 BE 의 `school_email_domain` 과 **같이** 늘려야 한다 — 어긋나면 서버(EV001)가 최종 판단한다.
  * TODO(BE): `GET /schools` 가 생기면 [RemoteSchoolDirectoryApi] 로 바꾸고 이 목록은 지운다.
  */
@@ -55,6 +56,9 @@ class BundledSchoolDirectory(
     override suspend fun fetchEmailDomains(): EmailDomains = EmailDomains(items)
 
     companion object {
-        val DEFAULT = listOf(SchoolDomain("g.eulji.ac.kr", "1", "을지대학교"))
+        val DEFAULT = listOf(
+            SchoolDomain("g.eulji.ac.kr", "1", "을지대학교"),
+            SchoolDomain("eulji.ac.kr", "1", "을지대학교"),
+        )
     }
 }
